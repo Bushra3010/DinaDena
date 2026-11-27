@@ -4,14 +4,22 @@
     {
       "name": "dinadena",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "url": "http://localhost:3000"
     },
     {
       "name": "dinadena-workers",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["wrangler", "dev", "--port", "8787"],
+      "runtimeExecutable": "/Users/bushrakhan/.local/node-24/bin/node",
+      "runtimeArgs": [
+        "node_modules/wrangler/bin/wrangler.js",
+        "dev",
+        "--port",
+        "8787"
+      ],
       "port": 8787,
       "url": "http://localhost:8787"
     }
