@@ -105,7 +105,7 @@ With `NEXT_PUBLIC_DEMO_MODE=true`, the login screen lists one-tap demo logins.
 
 The Android app is a Capacitor shell that loads the hosted web app, so web deploys reach the app without a new APK.
 
-1. Deploy the web app (for example on Vercel) and note its URL.
+1. Deploy the web app to Cloudflare Workers (`npm run cf:deploy`, or a push to `main`) and note its URL.
 2. Install a JDK 21 and Android Studio.
 3. Sync and open the project:
    ```bash
