@@ -101,6 +101,33 @@ With `NEXT_PUBLIC_DEMO_MODE=true`, the login screen lists one-tap demo logins.
 | Worker | 99999 10013 | Pappu Ram: **pending verification** (for the admin approval demo) |
 | Admin | 99999 00000 | |
 
+## Deploying (Cloudflare Workers)
+
+Hosting is Cloudflare Workers, via the [OpenNext](https://opennext.js.org/cloudflare)
+adapter. A static export would be simpler, but seven routes are dynamic
+(`/c/jobs/[id]`, `/w/jobs/[id]`, `/c/workers/[id]/book`, ...) and Next cannot export
+those without `generateStaticParams`, which needs IDs that only exist at runtime.
+
+Pushes to `main` build and deploy automatically; other branches get a preview
+version. The Worker is `dinadena`, live at https://dinadena.dinadena0088.workers.dev.
+
+| Cloudflare build setting | Value |
+| --- | --- |
+| Build command | `npx opennextjs-cloudflare build` |
+| Deploy command | `npx wrangler deploy` |
+| Preview command | `npx wrangler versions upload` |
+| Root directory | `/` |
+
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set as **build**
+variables in Cloudflare, not runtime ones: Next inlines `NEXT_PUBLIC_*` into the
+client bundle at build time, so a runtime-only variable arrives too late and the
+app ships with an undefined Supabase client. `SUPABASE_SERVICE_ROLE_KEY` is *not*
+on Cloudflare and should stay local — it bypasses RLS.
+
+To deploy by hand, `npm run cf:deploy`. `npm run cf:preview` runs the built Worker
+locally on workerd, which catches things `next dev` does not. Both need Node 22+,
+which is newer than what `next dev` requires.
+
 ## Android app (Capacitor)
 
 The Android app is a Capacitor shell that loads the hosted web app, so web deploys reach the app without a new APK.
