@@ -133,6 +133,11 @@ client bundle at build time, so a runtime-only variable arrives too late and the
 app ships with an undefined Supabase client. `SUPABASE_SERVICE_ROLE_KEY` is *not*
 on Cloudflare and should stay local — it bypasses RLS.
 
+If a build fails before it starts with "build token ... belongs to a user who has
+left your organization", the Workers Builds API token has been invalidated. Fix it
+at Workers & Pages > dinadena > Settings > Builds > API token: create a new token,
+save, then retry the build. Nothing in this repo needs changing.
+
 To deploy by hand, `npm run cf:deploy`. `npm run cf:preview` runs the built Worker
 locally on workerd, which catches things `next dev` does not. Both need Node 22+,
 which is newer than what `next dev` requires.
