@@ -109,7 +109,16 @@ adapter. A static export would be simpler, but seven routes are dynamic
 those without `generateStaticParams`, which needs IDs that only exist at runtime.
 
 Pushes to `main` build and deploy automatically; other branches get a preview
-version. The Worker is `dinadena`, live at https://dinadena.dinadena0088.workers.dev.
+version. The Worker is `dinadena`, live at **https://kamvale.com** (and
+`www.kamvale.com`); the original https://dinadena.dinadena0088.workers.dev keeps
+working too.
+
+kamvale.com is registered at Hostinger but uses Cloudflare DNS (nameservers
+`nena`/`patrick.ns.cloudflare.com`). Both the apex and `www` are Worker custom
+domains — note that `www` needs its own entry: a CNAME to the apex returns 522,
+because a Worker-backed apex is not an origin another record can point at.
+"Always Use HTTPS" is on, so `http://` is 301'd. There are no MX records; if you
+add email later, those records go in Cloudflare, not Hostinger.
 
 | Cloudflare build setting | Value |
 | --- | --- |
