@@ -62,7 +62,7 @@ export default function Welcome() {
       <h2 className="mb-3 mt-8 font-bold">{t('continue_as')}</h2>
       <div className="space-y-2.5">
         {ROLES.map((r) => (
-          <button key={r.value} type="button" onClick={() => { setLang(lang); router.push(`/login?as=${r.value}`); }}
+          <button key={r.value} type="button" onClick={() => { setLang(lang); router.push(`/login/${r.value}`); }}
             className="flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 border-line bg-white px-4 text-left transition-colors hover:border-brand-400 hover:bg-brand-50">
             <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><r.icon className="size-5" /></span>
             <span className="flex-1">

@@ -188,7 +188,7 @@ class Query implements PromiseLike<Result> {
 // Auth: phone + fixed OTP. The session is per tab so two tabs can be two people.
 // ---------------------------------------------------------------------------
 type Session = { access_token: string; user: { id: string; phone: string } };
-const SESSION_KEY = 'dinadena.mock.session';
+const SESSION_KEY = 'kamvale.mock.session';
 const authListeners = new Set<(event: string, s: Session | null) => void>();
 
 function readSession(): Session | null {

@@ -30,7 +30,7 @@ export default function Customers() {
 
   return (
     <>
-      <PageHeader title="Customers" sub="Households and businesses hiring on DiNaDeNa"
+      <PageHeader title="Customers" sub="Households and businesses hiring on Kamvale"
         actions={<div className="relative w-64"><Search className="absolute left-3 top-3.5 size-4 text-muted" /><Input aria-label="Search customers" className="pl-9" placeholder="Search name or phone" value={q} onChange={(e) => setQ(e.target.value)} /></div>} />
       {loading && !data ? <PageLoader /> : (
         <Table empty={!rows.length} head={['Customer', 'Phone', 'Language', 'Jobs', 'Total paid', 'Last job', 'Joined']}>

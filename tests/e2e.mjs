@@ -30,7 +30,7 @@ async function section(name, fn) {
 const page = async (tag, wide) => { const p = await ctx.newPage(); watch(p, tag); if (wide) await p.setViewportSize({ width: 1300, height: 900 }); return p; };
 const roleOf = (phone) => (phone === '9999900000' ? 'admin' : /^99999100/.test(phone) || phone === '9876500002' ? 'worker' : 'customer');
 async function loginAs(p, phone, role = roleOf(phone)) {
-  await p.goto(B + '/login?as=' + role);
+  await p.goto(B + '/login/' + role);
   await p.getByLabel(/Mobile number|मोबाइल नंबर/).fill(phone);
   await p.getByRole('button', { name: /Send OTP|OTP भेजें/ }).click();
   await p.getByLabel('Digit 1').fill('123456');
@@ -42,7 +42,7 @@ async function logout(p) {
   await p.getByRole('button', { name: /Log out|लॉग आउट/ }).click();
   await p.waitForURL(/login/);
 }
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dinadena.mockdb.v1')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kamvale.mockdb.v1')));
 const otpOf = async (p, scope) => (await (scope ?? p).locator('p.tracking-\\[0\\.4em\\]').first().innerText()).trim();
 // The customer's card for one worker on the live job screen.
 const card = (p, name) => p.locator('section > div.rounded-2xl').filter({ hasText: name });
@@ -56,11 +56,11 @@ await section('Welcome: language choice persists, Hindi UI', async () => {
   await c.waitForURL(/welcome/);
   await c.getByRole('radio', { name: /हिन्दी/ }).click();
   await c.getByRole('button', { name: /ग्राहक/ }).click();
-  await c.waitForURL(/login\?as=customer/);
-  await c.getByText('ग्राहक लॉग इन').waitFor();
+  await c.waitForURL(/login\/customer/);
+  await c.getByRole('heading', { name: 'ग्राहक लॉग इन' }).waitFor();
   await c.goto(B + '/');
   await c.waitForURL(/login/); // welcome skipped on later launches
-  await c.evaluate(() => localStorage.setItem('dinadena.lang', 'en'));
+  await c.evaluate(() => localStorage.setItem('kamvale.lang', 'en'));
   await c.reload();
 });
 
@@ -173,14 +173,14 @@ await section('Worker profile: details, no language switch, edit returns to prof
 
 await section('Separate logins: wrong-role numbers are refused', async () => {
   const x = await page('roles');
-  await x.goto(B + '/login?as=customer');
+  await x.goto(B + '/login/customer');
   await x.getByLabel('Mobile number').fill('9999910001');
   await x.getByRole('button', { name: 'Send OTP' }).click();
   await x.getByLabel('Digit 1').fill('123456');
   await x.getByText('This number is registered as a Worker').waitFor();
   ok(x.url().includes('/login'), 'stays on login');
   await x.getByRole('tab', { name: /Admin/ }).click();
-  await x.getByText('Admin login').waitFor();
+  await x.getByRole('heading', { name: 'Admin login' }).waitFor();
   await x.getByLabel('Mobile number').fill('9999900001');
   await x.getByRole('button', { name: 'Send OTP' }).click();
   await x.getByLabel('Digit 1').fill('123456');
@@ -190,6 +190,7 @@ await section('Separate logins: wrong-role numbers are refused', async () => {
   await x.getByLabel('Digit 1').fill('123456');
   await x.getByText('not an admin account').waitFor();
   await x.getByRole('tab', { name: /Worker/ }).click();
+  await x.getByRole('heading', { name: 'Worker login' }).waitFor(); // the role tabs now navigate between /login/<role>
   ok(await x.getByRole('button', { name: /Ramesh Yadav/ }).count() === 1 && await x.getByRole('button', { name: /Amit Sharma/ }).count() === 0, 'demo list filtered by role');
   await x.close();
 });
@@ -360,9 +361,9 @@ await section('Direct booking expires after timeout', async () => {
   await c.getByRole('button', { name: 'Confirm Booking' }).click();
   await c.getByText(/Waiting for Sohan/).waitFor({ timeout: 8000 });
   await c.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('dinadena.mockdb.v1'));
+    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v1'));
     d.bookings.filter((b) => b.status === 'requested').forEach((b) => { b.expires_at = new Date(Date.now() - 1000).toISOString(); });
-    localStorage.setItem('dinadena.mockdb.v1', JSON.stringify(d));
+    localStorage.setItem('kamvale.mockdb.v1', JSON.stringify(d));
   });
   await c.reload();
   await c.getByText('The worker did not respond in time').waitFor({ timeout: 8000 });

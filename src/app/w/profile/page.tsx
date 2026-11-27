@@ -112,7 +112,7 @@ export default function WorkerProfilePage() {
         </Card>
 
         <LinkButton href="/w/register" full variant="outline" icon={<Pencil className="size-4" />}>{t('edit_profile')}</LinkButton>
-        <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace('/login?as=worker'); }}>
+        <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace('/login/worker'); }}>
           {t('logout')}
         </Button>
       </div>

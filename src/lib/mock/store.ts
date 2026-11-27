@@ -7,8 +7,8 @@ export type Row = Record<string, any>; // eslint-disable-line @typescript-eslint
 export type Tables = Record<string, Row[]>;
 type Change = { table: string; rows: Row[] };
 
-const KEY = 'dinadena.mockdb.v1';
-const FILES_KEY = 'dinadena.mockfiles.v1';
+const KEY = 'kamvale.mockdb.v1';
+const FILES_KEY = 'kamvale.mockfiles.v1';
 
 let db: Tables | null = null;
 const listeners = new Set<(c: Change) => void>();
@@ -16,7 +16,7 @@ let channel: BroadcastChannel | null = null;
 
 function ensureChannel() {
   if (channel || typeof BroadcastChannel === 'undefined') return;
-  channel = new BroadcastChannel('dinadena.mockdb');
+  channel = new BroadcastChannel('kamvale.mockdb');
   channel.onmessage = (e: MessageEvent<Change[]>) => {
     db = load(); // another tab wrote; re-read before notifying
     e.data.forEach((c) => listeners.forEach((l) => l(c)));

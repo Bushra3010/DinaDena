@@ -84,7 +84,7 @@ export default function PayPage() {
         <Card className="flex items-center gap-3 p-4">
           <LogoMark className="size-10" />
           <div className="flex-1">
-            <p className="font-bold">DiNaDeNa</p>
+            <p className="font-bold">Kamvale</p>
             <p className="text-xs text-muted">{data.job.code} · {data.bookings.length} {data.bookings.length > 1 ? t('workers') : t('worker')}</p>
           </div>
           <p className="text-2xl font-black">{rupees(due)}</p>

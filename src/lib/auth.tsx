@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { readStoredLang, storeLang } from './i18n';
+import { loginPath } from './roles';
 import type { Profile, Role } from './types';
 
 type AuthValue = {
@@ -95,7 +96,7 @@ export function useRequireRole(role: Role) {
 
   useEffect(() => {
     if (!ready) return;
-    if (!session) router.replace('/login');
+    if (!session) router.replace(loginPath(role));
     else if (profile && !profile.onboarded) router.replace('/onboarding');
     else if (profile && profile.role !== role) router.replace(homeFor(profile.role));
   }, [ready, session, profile, role, router]);

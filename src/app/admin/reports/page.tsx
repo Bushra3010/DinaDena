@@ -56,7 +56,7 @@ export default function Reports() {
   function finish(kind: string, rows: Record<string, unknown>[]) {
     setBusy(null);
     if (!rows.length) return setMsg(`No ${kind} in this date range.`);
-    downloadFile(`dinadena-${kind}-${from}-to-${to}.csv`, toCsv(rows));
+    downloadFile(`kamvale-${kind}-${from}-to-${to}.csv`, toCsv(rows));
     setMsg(`Exported ${rows.length} ${kind}.`);
   }
 

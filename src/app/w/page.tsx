@@ -60,7 +60,7 @@ export default function WorkerHome() {
   return (
     <div className="pb-6">
       <header className="flex items-center justify-between bg-white px-4 py-3">
-        <Link href="/w" className="worker-wordmark">DiNaDeNa</Link>
+        <Link href="/w" className="worker-wordmark">Kamvale</Link>
         <span className="ml-auto mr-4 flex items-center gap-1.5 text-sm"><MapPin className="size-5 text-brand-500" />Jaipur</span>
         <Link href="/w/notifications" aria-label={t('notifications')} className="relative flex size-11 items-center justify-center rounded-full hover:bg-brand-50">
           <Bell className="size-5.5" />

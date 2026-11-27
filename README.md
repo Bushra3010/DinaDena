@@ -1,6 +1,6 @@
-# DiNaDeNa — Chowk to Home
+# Kamvale — Chowk to Home
 
-Demo build of the DiNaDeNa customer app, worker app and admin panel. It follows the client's PRD and the three design boards
+Demo build of the Kamvale customer app, worker app and admin panel. It follows the client's PRD and the three design boards
 (customer, worker, admin), which are kept outside this repo. Everything is one Next.js app backed by Supabase.
 
 | Area | Routes | Design board |

@@ -340,7 +340,7 @@ const en = {
   login_title_worker: 'Worker login',
   login_title_admin: 'Admin login',
   continue_as: 'Continue as',
-  role_admin_sub: 'DiNaDeNa staff',
+  role_admin_sub: 'Kamvale staff',
   wrong_role: 'This number is registered as a {role}. Use the {role} login.',
   not_admin: 'This number is not an admin account.',
   worker_details: 'Work details',
@@ -685,7 +685,7 @@ const hi: Record<TKey, string> = {
   login_title_worker: 'मज़दूर लॉग इन',
   login_title_admin: 'एडमिन लॉग इन',
   continue_as: 'इस रूप में आगे बढ़ें',
-  role_admin_sub: 'DiNaDeNa स्टाफ़',
+  role_admin_sub: 'Kamvale स्टाफ़',
   wrong_role: 'यह नंबर {role} के रूप में पंजीकृत है। {role} लॉग इन का उपयोग करें।',
   not_admin: 'यह नंबर एडमिन खाता नहीं है।',
   worker_details: 'काम का विवरण',
@@ -724,7 +724,7 @@ type I18nValue = {
 };
 
 const I18nContext = createContext<I18nValue | null>(null);
-const LANG_KEY = 'dinadena.lang';
+const LANG_KEY = 'kamvale.lang';
 
 export function readStoredLang(): Lang | null {
   try {

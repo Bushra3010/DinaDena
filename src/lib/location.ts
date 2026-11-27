@@ -5,7 +5,7 @@ import { AREAS, currentPosition, nearestArea, type LatLng } from './geo';
 
 export type Place = LatLng & { area: string; address?: string };
 
-const KEY = 'dinadena.place';
+const KEY = 'kamvale.place';
 const DEFAULT: Place = { ...AREAS[0]!, area: AREAS[0]!.name };
 const listeners = new Set<() => void>();
 let cached: { raw: string | null; place: Place } = { raw: null, place: DEFAULT };

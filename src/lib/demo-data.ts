@@ -12,7 +12,7 @@ export const categories = [
 ];
 
 export type Person = { phone: string; name: string; role: 'admin' | 'customer' | 'worker'; lang?: 'en' | 'hi' };
-export const admin: Person = { phone: '919999900000', name: 'DiNaDeNa Admin', role: 'admin' };
+export const admin: Person = { phone: '919999900000', name: 'Kamvale Admin', role: 'admin' };
 export const customers: Person[] = [
   { phone: '919999900001', name: 'Amit Sharma', role: 'customer' },
   { phone: '919999900002', name: 'Priya Verma', role: 'customer' },

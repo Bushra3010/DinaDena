@@ -60,7 +60,7 @@ export default function AdminProfile() {
             <KeyValue k="Phone" v={formatPhone(profile?.phone)} />
             <KeyValue k="Member since" v={profile ? dateOnly(profile.created_at) : '—'} />
           </Card>
-          <Button variant="danger" icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace('/login?as=admin'); }}>Log out</Button>
+          <Button variant="danger" icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace('/login/admin'); }}>Log out</Button>
         </div>
       </div>
     </>

@@ -69,7 +69,7 @@ export function ProfileSettings({ children }: { children?: ReactNode }) {
 
         {children}
 
-        <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace(`/login?as=${profile?.role ?? 'customer'}`); }}>
+        <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace(`/login/${profile?.role ?? 'customer'}`); }}>
           {t('logout')}
         </Button>
       </div>

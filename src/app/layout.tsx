@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const devanagari = Noto_Sans_Devanagari({ subsets: ['devanagari'], variable: '--font-devanagari', weight: ['400', '500', '600', '700'] });
 
 export const metadata: Metadata = {
-  title: 'DiNaDeNa · Chowk to Home',
+  title: 'Kamvale · Chowk to Home',
   description: 'Hire verified daily wage workers in minutes, with OTP attendance and UPI payment.',
 };
 

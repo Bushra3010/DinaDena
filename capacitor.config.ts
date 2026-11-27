@@ -7,7 +7,7 @@ const url = process.env.CAP_SERVER_URL;
 
 const config: CapacitorConfig = {
   appId: 'in.dinadena.app',
-  appName: 'DiNaDeNa',
+  appName: 'Kamvale',
   webDir: 'capacitor/www',
   server: url ? { url, cleartext: url.startsWith('http://') } : undefined,
 };

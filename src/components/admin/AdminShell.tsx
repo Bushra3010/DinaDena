@@ -63,7 +63,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </Link>
         );
       })}
-      <button type="button" onClick={async () => { await signOut(); router.replace('/login?as=admin'); }}
+      <button type="button" onClick={async () => { await signOut(); router.replace('/login/admin'); }}
         className="mt-auto flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-brand-50">
         <LogOut className="size-4.5" />Log out
       </button>
