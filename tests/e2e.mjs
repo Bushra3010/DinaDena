@@ -179,7 +179,7 @@ await section('Separate logins: wrong-role numbers are refused', async () => {
   await x.getByLabel('Digit 1').fill('123456');
   await x.getByText('This number is registered as a Worker').waitFor();
   ok(x.url().includes('/login'), 'stays on login');
-  await x.getByRole('tab', { name: /Admin/ }).click();
+  await x.goto(B + '/login/admin');
   await x.getByRole('heading', { name: 'Admin login' }).waitFor();
   await x.getByLabel('Mobile number').fill('9999900001');
   await x.getByRole('button', { name: 'Send OTP' }).click();
@@ -189,9 +189,15 @@ await section('Separate logins: wrong-role numbers are refused', async () => {
   await x.getByRole('button', { name: 'Send OTP' }).click();
   await x.getByLabel('Digit 1').fill('123456');
   await x.getByText('not an admin account').waitFor();
-  await x.getByRole('tab', { name: /Worker/ }).click();
-  await x.getByRole('heading', { name: 'Worker login' }).waitFor(); // the role tabs now navigate between /login/<role>
+  await x.goto(B + '/login/worker'); // each role has its own screen; no tabs to switch
+  await x.getByRole('heading', { name: 'Worker login' }).waitFor();
   ok(await x.getByRole('button', { name: /Ramesh Yadav/ }).count() === 1 && await x.getByRole('button', { name: /Amit Sharma/ }).count() === 0, 'demo list filtered by role');
+  // Each role gets its own screen: no tabs offering the other two.
+  ok(await x.getByRole('tab', { name: /Customer|Worker|Admin/ }).count() === 0, 'no role tabs on the login screen');
+  ok(await x.getByRole('heading', { name: /Customer login|Admin login/ }).count() === 0, 'only this role\'s heading');
+  await x.getByRole('link', { name: /Change role/ }).click();
+  await x.waitForURL(/welcome/);
+  ok(true, 'change role returns to the role chooser');
   await x.close();
 });
 

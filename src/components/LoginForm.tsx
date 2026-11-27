@@ -1,17 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { HardHat, Shield, UserRound } from 'lucide-react';
+import { ArrowLeft, HardHat, Shield, UserRound } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { Alert, Button, Field, Input, OtpBoxes, Segmented } from '@/components/ui';
+import { Alert, Button, Field, Input, OtpBoxes } from '@/components/ui';
 import { homeFor, useAuth } from '@/lib/auth';
 import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_OTP } from '@/lib/demo';
 import { formatPhone, timeOnly } from '@/lib/format';
 import { useTick } from '@/lib/hooks';
 import { useI18n, type TKey } from '@/lib/i18n';
 import { resetMockDb } from '@/lib/mock/store';
-import { ROLES, loginPath } from '@/lib/roles';
 import { supabase, usingMock } from '@/lib/supabase';
 import type { Role } from '@/lib/types';
 
@@ -50,6 +50,7 @@ export function LoginForm({ role }: { role: Role }) {
   const [error, setError] = useState<string | null>(null);
   const [sentAt, setSentAt] = useState(0);
   const now = useTick(1000, step === 'otp');
+  const RoleIcon = ROLE_ICON[role];
 
   useEffect(() => {
     if (!ready || !session || !profile || checking.current) return;
@@ -127,11 +128,14 @@ export function LoginForm({ role }: { role: Role }) {
 
         {step === 'phone' ? (
           <form className="mt-10 space-y-5" onSubmit={(e) => { e.preventDefault(); sendOtp(); }}>
-            <Segmented value={role} onChange={(r) => router.push(loginPath(r))}
-              options={ROLES.map((r) => {
-                const Icon = ROLE_ICON[r];
-                return { value: r, label: <><Icon className="size-4" />{t(`role_tab_${r}` as TKey)}</> };
-              })} />
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-bold text-brand-700">
+                <RoleIcon className="size-4" />{t(`role_tab_${role}` as TKey)}
+              </span>
+              <Link href="/welcome" className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-brand-600">
+                <ArrowLeft className="size-4" />{t('change_role')}
+              </Link>
+            </div>
             <div>
               <h1 className="text-2xl font-extrabold">{t(`login_title_${role}` as TKey)}</h1>
               <p className="mt-1 text-muted">{t('login_sub')}</p>
