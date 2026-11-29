@@ -52,8 +52,13 @@ export function LoginForm({ role }: { role: Role }) {
   const now = useTick(1000, step === 'otp');
   const RoleIcon = ROLE_ICON[role];
 
+  // Signed in as a different role (e.g. a customer opening the worker login link):
+  // stay on this page and offer to sign out, instead of jumping to the other app.
+  const otherRole = ready && !!session && !!profile && profile.onboarded && profile.role !== role && !checking.current;
+
   useEffect(() => {
     if (!ready || !session || !profile || checking.current) return;
+    if (profile.onboarded && profile.role !== role) return;
     router.replace(profile.onboarded ? homeFor(profile.role) : `/onboarding?as=${role}`);
   }, [ready, session, profile, router, role]);
 
@@ -126,7 +131,19 @@ export function LoginForm({ role }: { role: Role }) {
           </Alert>
         )}
 
-        {step === 'phone' ? (
+        {otherRole && profile ? (
+          <div className="mt-10 space-y-4">
+            <Alert tone="amber" title={t('signed_in_other_role', { name: profile.full_name || formatPhone(profile.phone ?? ''), role: t(`role_tab_${profile.role}` as TKey) })}>
+              {t('signed_in_other_role_sub', { target: t(`role_tab_${role}` as TKey), role: t(`role_tab_${profile.role}` as TKey) })}
+            </Alert>
+            <Button size="lg" full loading={busy} onClick={async () => { setBusy(true); await signOut(); setBusy(false); setError(null); setStep('phone'); }}>
+              {t('sign_out_continue')}
+            </Button>
+            <Link href={homeFor(profile.role)} className="block text-center text-sm font-semibold text-brand-600">
+              {t('open_my_app', { role: t(`role_tab_${profile.role}` as TKey) })}
+            </Link>
+          </div>
+        ) : step === 'phone' ? (
           <form className="mt-10 space-y-5" onSubmit={(e) => { e.preventDefault(); sendOtp(); }}>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-bold text-brand-700">
@@ -169,7 +186,7 @@ export function LoginForm({ role }: { role: Role }) {
           </form>
         )}
 
-        {DEMO_MODE && step === 'phone' && (
+        {DEMO_MODE && step === 'phone' && !otherRole && (
           <section className="mt-10 rounded-2xl border border-dashed border-brand-300 bg-brand-50/50 p-4">
             <h2 className="font-bold">{t('demo_logins')} · {t(`role_tab_${role}` as TKey)}</h2>
             <p className="text-xs text-muted">{t('demo_hint', { otp: DEMO_OTP })}</p>
