@@ -43,6 +43,8 @@ export function LoginForm({ role }: { role: Role }) {
   const router = useRouter();
   // True while verify() checks the role, so the redirect effect waits for it.
   const checking = useRef(false);
+  // Same flag as state, for render: hides the other-role prompt while verify() runs.
+  const [checkingRole, setCheckingRole] = useState(false);
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -54,7 +56,7 @@ export function LoginForm({ role }: { role: Role }) {
 
   // Signed in as a different role (e.g. a customer opening the worker login link):
   // stay on this page and offer to sign out, instead of jumping to the other app.
-  const otherRole = ready && !!session && !!profile && profile.onboarded && profile.role !== role && !checking.current;
+  const otherRole = ready && !!session && !!profile && profile.onboarded && profile.role !== role && !checkingRole;
 
   useEffect(() => {
     if (!ready || !session || !profile || checking.current) return;
@@ -83,6 +85,7 @@ export function LoginForm({ role }: { role: Role }) {
     if (lock.until > Date.now()) return setError(t('otp_locked', { time: timeOnly(new Date(lock.until).toISOString(), lang) }));
     setBusy(true);
     checking.current = true;
+    setCheckingRole(true);
     const { data, error } = await supabase.auth.verifyOtp({ phone: e164, token: code, type: 'sms' });
     if (!error && data.user) {
       // Each app has its own login: a number registered for another role is refused here.
@@ -92,17 +95,20 @@ export function LoginForm({ role }: { role: Role }) {
       if (mismatch) {
         await signOut();
         checking.current = false;
+        setCheckingRole(false);
         setStep('phone');
         setOtp('');
         setError(p?.onboarded ? t('wrong_role', { role: t(`role_tab_${p.role}` as TKey) }) : t('not_admin'));
         return;
       }
       checking.current = false;
+      setCheckingRole(false);
       writeLock(phone, { tries: 0, until: 0 });
       router.replace(p?.onboarded ? homeFor(p.role) : `/onboarding?as=${role}`);
       return;
     }
     checking.current = false;
+    setCheckingRole(false);
     setBusy(false);
     if (error) {
       const tries = lock.tries + 1;

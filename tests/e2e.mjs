@@ -201,6 +201,59 @@ await section('Separate logins: wrong-role numbers are refused', async () => {
   await x.close();
 });
 
+await section('Login links while already signed in', async () => {
+  const x = await page('links', true);
+  const homes = { customer: /\/c$/, worker: /\/w$/, admin: /\/admin$/ };
+  const label = { customer: 'Customer', worker: 'Worker', admin: 'Admin' };
+  const as = { customer: ['9999900001', 'Amit Sharma'], worker: ['9999910001', 'Ramesh Yadav'], admin: ['9999900000', null] };
+  const roles = Object.keys(homes);
+  for (const r of roles) {
+    await x.goto(B + '/login/' + r); // signed out: each link shows its own form
+    await x.getByRole('heading', { name: `${label[r]} login` }).waitFor();
+    ok(await x.getByText(/You are signed in as/).count() === 0, `signed out: /login/${r} shows its form`);
+  }
+  for (const me of roles) {
+    await loginAs(x, as[me][0], me);
+    await x.waitForURL(homes[me]);
+    for (const r of roles) {
+      await x.goto(B + '/login/' + r);
+      if (r === me) {
+        await x.waitForURL(homes[me]);
+        ok(true, `${me}: own link goes to own home`);
+        continue;
+      }
+      await x.getByText(new RegExp(`You are signed in as .*\\(${label[me]}\\)`)).waitFor();
+      if (as[me][1]) ok(await x.getByText(as[me][1]).count() > 0, `${me}: prompt names the account`);
+      await x.waitForTimeout(800);
+      ok(new URL(x.url()).pathname === '/login/' + r, `${me}: /login/${r} stays put`);
+      ok(await x.getByRole('button', { name: /Ramesh Yadav|Amit Sharma/ }).count() === 0, `${me}: no demo list on /login/${r}`);
+    }
+    // "Open my app" goes back without signing out.
+    const target = roles.find((r) => r !== me);
+    await x.goto(B + '/login/' + target);
+    await x.getByRole('link', { name: `Open my ${label[me]} app` }).click();
+    await x.waitForURL(homes[me]);
+    // "Sign out and continue" lands on the form of the link that was opened.
+    await x.goto(B + '/login/' + target);
+    await x.getByRole('button', { name: 'Sign out and continue' }).click();
+    await x.getByRole('heading', { name: `${label[target]} login` }).waitFor();
+    await x.getByRole('button', { name: 'Send OTP' }).waitFor();
+    ok(true, `${me}: sign out and continue shows the ${target} form`);
+  }
+  // Hindi copy for the prompt (the profile's language wins, so switch it there).
+  await loginAs(x, '9999900001', 'customer');
+  await x.goto(B + '/c/profile');
+  await x.getByRole('tab', { name: 'हिन्दी' }).click();
+  await x.waitForTimeout(500);
+  await x.goto(B + '/login/worker');
+  await x.getByText(/के रूप में लॉग इन हैं/).waitFor();
+  await x.goto(B + '/c/profile');
+  await x.getByRole('tab', { name: 'English' }).click();
+  await x.waitForTimeout(500);
+  ok(true, 'hindi prompt');
+  await x.close();
+});
+
 await section('Customer: quick job with photo + scheduled time, then cancel', async () => {
   await c.goto(B + '/c/post');
   await c.getByLabel('Job type').selectOption({ label: 'Cleaning' });
