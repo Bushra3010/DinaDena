@@ -3,8 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
-  BadgeCheck, Briefcase, Camera, CircleX, Clock, FileCheck2, FileX2, Landmark, LogOut, MapPin, Pencil, Phone, Star, Wallet,
+  BadgeCheck, Banknote, Briefcase, Cake, Camera, CircleX, Clock, FileCheck2, FileX2, Landmark, LogOut, MapPin, Pencil, Phone, QrCode,
+  Star, Wallet,
 } from 'lucide-react';
+import { PrivacyCard } from '@/components/PrivacyCard';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Alert, Avatar, Badge, Button, Card, KeyValue, LinkButton, PageLoader, SectionTitle, TopBar } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -89,6 +91,7 @@ export default function WorkerProfilePage() {
 
         <Card className="p-4">
           <SectionTitle>{t('worker_details')}</SectionTitle>
+          <KeyValue k={<span className="flex items-center gap-2"><Cake className="size-4" />{t('age')}</span>} v={wp.age != null ? t('years', { n: wp.age }) : '—'} />
           <KeyValue k={<span className="flex items-center gap-2"><Briefcase className="size-4" />{t('experience')}</span>} v={t('years', { n: wp.experience_years })} />
           <KeyValue k={<span className="flex items-center gap-2"><MapPin className="size-4" />{t('home_area')}</span>} v={wp.home_area ?? '—'} />
           <KeyValue k={<span className="flex items-center gap-2"><Clock className="size-4" />{t('member_since')}</span>} v={dateOnly(wp.created_at)} />
@@ -109,7 +112,17 @@ export default function WorkerProfilePage() {
           <KeyValue k={<span className="flex items-center gap-2"><Landmark className="size-4" />{t('bank_name')}</span>}
             v={pr?.bank_name ? `${pr.bank_name} ••${pr.bank_account_last4 ?? ''}` : '—'} />
           <KeyValue k={<span className="flex items-center gap-2"><Wallet className="size-4" />{t('upi_id')}</span>} v={pr?.upi_id ?? '—'} />
+          <KeyValue k={<span className="flex items-center gap-2"><Banknote className="size-4" />{t('accept_cash')}</span>} v={pr?.accepts_cash === false ? t('no') : t('yes')} />
+          <div className="mt-2 flex items-center gap-3 border-t border-line pt-3">
+            <QrCode className="size-4" />
+            <span className="flex-1 text-sm">{t('my_payment_qr')}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {pr?.upi_qr_url ? <img src={pr.upi_qr_url} alt={t('my_payment_qr')} className="size-20 rounded-lg object-contain ring-1 ring-line" />
+              : <Badge tone="amber">{t('not_uploaded')}</Badge>}
+          </div>
         </Card>
+
+        <PrivacyCard role="worker" />
 
         <LinkButton href="/w/register" full variant="outline" icon={<Pencil className="size-4" />}>{t('edit_profile')}</LinkButton>
         <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace('/login/worker'); }}>

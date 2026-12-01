@@ -38,7 +38,7 @@ function writeLock(phone: string, l: Lock) {
 }
 
 export function LoginForm({ role }: { role: Role }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { ready, session, profile, signOut } = useAuth();
   const router = useRouter();
   // True while verify() checks the role, so the redirect effect waits for it.
@@ -70,7 +70,7 @@ export function LoginForm({ role }: { role: Role }) {
     setError(null);
     if (!/^[6-9]\d{9}$/.test(target)) return setError(t('invalid_phone'));
     const lock = readLock(target);
-    if (lock.until > Date.now()) return setError(t('otp_locked', { time: timeOnly(new Date(lock.until).toISOString(), lang) }));
+    if (lock.until > Date.now()) return setError(t('otp_locked', { time: timeOnly(new Date(lock.until).toISOString()) }));
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({ phone: `+91${target}` });
     setBusy(false);
@@ -82,7 +82,7 @@ export function LoginForm({ role }: { role: Role }) {
   async function verify(code = otp) {
     setError(null);
     const lock = readLock(phone);
-    if (lock.until > Date.now()) return setError(t('otp_locked', { time: timeOnly(new Date(lock.until).toISOString(), lang) }));
+    if (lock.until > Date.now()) return setError(t('otp_locked', { time: timeOnly(new Date(lock.until).toISOString()) }));
     setBusy(true);
     checking.current = true;
     setCheckingRole(true);
@@ -114,7 +114,7 @@ export function LoginForm({ role }: { role: Role }) {
       const tries = lock.tries + 1;
       if (tries >= MAX_TRIES) {
         writeLock(phone, { tries: 0, until: Date.now() + LOCK_MS });
-        setError(t('otp_locked', { time: timeOnly(new Date(Date.now() + LOCK_MS).toISOString(), lang) }));
+        setError(t('otp_locked', { time: timeOnly(new Date(Date.now() + LOCK_MS).toISOString()) }));
       } else {
         writeLock(phone, { tries, until: 0 });
         setError(t('wrong_otp', { n: MAX_TRIES - tries }));

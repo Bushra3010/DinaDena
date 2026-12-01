@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogoMark } from '@/components/Logo';
 import { homeFor, useAuth } from '@/lib/auth';
-import { readStoredLang } from '@/lib/i18n';
+import { hasSeenWelcome } from '@/lib/i18n';
 
 // Splash: routes to welcome (first launch), login, onboarding or the role's home.
 export default function Splash() {
@@ -13,7 +13,7 @@ export default function Splash() {
 
   useEffect(() => {
     if (!ready) return;
-    if (!readStoredLang()) router.replace('/welcome');
+    if (!hasSeenWelcome()) router.replace('/welcome');
     else if (!session) router.replace('/login');
     else if (!profile?.onboarded) router.replace('/onboarding');
     else router.replace(homeFor(profile.role));

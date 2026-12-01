@@ -12,7 +12,7 @@ import { Button, cx, Empty, PageLoader, TopBar } from './ui';
 
 export function NotificationsList() {
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { data, loading, reload } = useLoad(async () => {
     const { data } = await supabase.from('notifications').select('*').eq('user_id', profile!.id)
       .order('created_at', { ascending: false }).limit(50);
@@ -41,7 +41,7 @@ export function NotificationsList() {
                 <div className="min-w-0 flex-1">
                   <p className={cx('text-sm', !n.read && 'font-semibold')}>{n.title}</p>
                   {n.body && <p className="text-sm text-muted">{n.body}</p>}
-                  <p className="mt-0.5 text-xs text-slate-400">{timeAgo(n.created_at, lang)}</p>
+                  <p className="mt-0.5 text-xs text-slate-400">{timeAgo(n.created_at)}</p>
                 </div>
               </div>
             );

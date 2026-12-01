@@ -16,16 +16,16 @@ import { rpc } from '@/lib/supabase';
 import type { NearbyJob } from '@/lib/types';
 import { useMyWorker } from '@/lib/worker';
 
-const RADII = [5, 10, 20];
+const RADII = [2.5, 5, 10];
 
 export default function NearbyJobs() {
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const categories = useCategories();
   const { data: me } = useMyWorker(profile?.id);
   const [view, setView] = useState<'list' | 'map'>('list');
-  const [radius, setRadius] = useState(10);
+  const [radius, setRadius] = useState(2.5);
 
   const { data, loading, reload } = useLoad(() => rpc<NearbyJob[]>('nearby_open_jobs', { p_radius_km: radius }), [radius]);
   useRealtime('jobs', 'status=eq.open', reload);
@@ -40,7 +40,7 @@ export default function NearbyJobs() {
     <div className="pb-6">
       <header className="flex items-center justify-between"><h1 className="text-[28px] font-bold tracking-tight">{t('nearby_jobs')}</h1><span className="flex items-center gap-1.5 text-sm"><MapPin className="size-5 text-brand-500" />Jaipur</span></header>
       <div className="space-y-3 bg-white px-4 pb-3 pt-1">
-        <label className="relative block"><Search className="absolute left-3.5 top-3 size-5" /><Input className="pl-11" aria-label={lang === 'hi' ? 'काम खोजें' : 'Search jobs'} placeholder={lang === 'hi' ? 'आसपास काम खोजें...' : 'Search for jobs near you...'} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+        <label className="relative block"><Search className="absolute left-3.5 top-3 size-5" /><Input className="pl-11" aria-label={'Search jobs'} placeholder={'Search for jobs near you...'} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <Segmented value={view} onChange={setView} options={[
           { value: 'list', label: <><List className="size-4" />{t('list_view')}</> },
           { value: 'map', label: <><MapIcon className="size-4" />{t('map_view')}</> },
@@ -48,7 +48,7 @@ export default function NearbyJobs() {
         <div className="worker-filters flex gap-2">
           {RADII.map((r) => <Chip key={r} active={radius === r} onClick={() => setRadius(r)}>{t('within_km', { n: r })}</Chip>)}
         </div>
-        <div className="worker-filters no-scrollbar flex gap-2 overflow-x-auto pb-1"><Chip active={category === 'all'} onClick={() => setCategory('all')}>{lang === 'hi' ? 'सभी' : 'All'}</Chip>{categories.filter((c) => data?.some((j) => j.category_id === c.id)).map((c) => <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>{lang === 'hi' ? c.name_hi : c.name_en}</Chip>)}</div>
+        <div className="worker-filters no-scrollbar flex gap-2 overflow-x-auto pb-1"><Chip active={category === 'all'} onClick={() => setCategory('all')}>{'All'}</Chip>{categories.filter((c) => data?.some((j) => j.category_id === c.id)).map((c) => <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>{c.name_en}</Chip>)}</div>
       </div>
 
       <div className="space-y-3 p-4">

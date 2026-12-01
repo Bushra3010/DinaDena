@@ -1,20 +1,17 @@
-import type { Lang } from './types';
-
-const locale = (lang: Lang) => (lang === 'hi' ? 'hi-IN' : 'en-IN');
+const LOCALE = 'en-IN';
 
 export const rupees = (n: number | null | undefined) =>
   '₹' + Math.round(n ?? 0).toLocaleString('en-IN');
 
-export function duration(minutes: number, lang: Lang = 'en') {
-  const hi = lang === 'hi';
+export function duration(minutes: number) {
   if (minutes >= 480 && minutes % 480 === 0) {
     const d = minutes / 480;
-    return hi ? `${d} दिन` : `${d} day${d > 1 ? 's' : ''}`;
+    return `${d} day${d > 1 ? 's' : ''}`;
   }
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  const hs = h ? (hi ? `${h} घंटे` : `${h} hour${h > 1 ? 's' : ''}`) : '';
-  const ms = m ? (hi ? `${m} मिनट` : `${m} min`) : '';
+  const hs = h ? `${h} hour${h > 1 ? 's' : ''}` : '';
+  const ms = m ? `${m} min` : '';
   return [hs, ms].filter(Boolean).join(' ');
 }
 
@@ -26,18 +23,18 @@ export function elapsed(fromIso: string, to: number = Date.now()) {
   return [h, m, sec].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
-export const dateTime = (iso: string, lang: Lang = 'en') =>
-  new Date(iso).toLocaleString(locale(lang), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+export const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-export const dateOnly = (iso: string, lang: Lang = 'en') =>
-  new Date(iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric' });
+export const dateOnly = (iso: string) =>
+  new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 
-export const timeOnly = (iso: string, lang: Lang = 'en') =>
-  new Date(iso).toLocaleTimeString(locale(lang), { hour: 'numeric', minute: '2-digit' });
+export const timeOnly = (iso: string) =>
+  new Date(iso).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' });
 
-export function timeAgo(iso: string, lang: Lang = 'en') {
+export function timeAgo(iso: string) {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' });
   if (Math.abs(s) < 60) return rtf.format(-s, 'second');
   if (Math.abs(s) < 3600) return rtf.format(-Math.floor(s / 60), 'minute');
   if (Math.abs(s) < 86400) return rtf.format(-Math.floor(s / 3600), 'hour');

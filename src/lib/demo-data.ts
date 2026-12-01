@@ -1,27 +1,39 @@
 // Demo people, trades and locations shared by scripts/seed.ts (Supabase) and the in-browser mock backend.
 
 export const categories = [
-  { slug: 'loading', name_en: 'Loading & Unloading', name_hi: 'लोडिंग-अनलोडिंग', icon: 'truck', daily_rate: 800, hourly_rate: 250, sort: 1 },
-  { slug: 'furniture', name_en: 'Furniture Moving', name_hi: 'फर्नीचर शिफ्टिंग', icon: 'sofa', daily_rate: 900, hourly_rate: 200, sort: 2 },
-  { slug: 'cleaning', name_en: 'Cleaning', name_hi: 'सफ़ाई', icon: 'sparkles', daily_rate: 700, hourly_rate: 150, sort: 3 },
-  { slug: 'helper', name_en: 'Helper', name_hi: 'हेल्पर', icon: 'hand', daily_rate: 600, hourly_rate: 150, sort: 4 },
-  { slug: 'mason', name_en: 'Mason', name_hi: 'राजमिस्त्री', icon: 'brick', daily_rate: 1000, hourly_rate: 200, sort: 5 },
-  { slug: 'painter', name_en: 'Painter', name_hi: 'पेंटर', icon: 'paint', daily_rate: 900, hourly_rate: 200, sort: 6 },
-  { slug: 'plumber', name_en: 'Plumber', name_hi: 'प्लंबर', icon: 'wrench', daily_rate: 900, hourly_rate: 250, sort: 7 },
-  { slug: 'electrician', name_en: 'Electrician', name_hi: 'इलेक्ट्रीशियन', icon: 'zap', daily_rate: 1000, hourly_rate: 250, sort: 8 },
+  { slug: 'loading', name_en: 'Loading & Unloading', icon: 'truck', daily_rate: 800, hourly_rate: 250, price_unit: 'tonne', tonne_rate: 200, sort: 1 },
+  { slug: 'furniture', name_en: 'Furniture Moving', icon: 'sofa', daily_rate: 900, hourly_rate: 200, price_unit: 'time', tonne_rate: null, sort: 2 },
+  { slug: 'cleaning', name_en: 'Cleaning', icon: 'sparkles', daily_rate: 700, hourly_rate: 150, price_unit: 'time', tonne_rate: null, sort: 3 },
+  { slug: 'helper', name_en: 'Helper', icon: 'hand', daily_rate: 600, hourly_rate: 150, price_unit: 'time', tonne_rate: null, sort: 4 },
+  { slug: 'mason', name_en: 'Mason', icon: 'brick', daily_rate: 1000, hourly_rate: 200, price_unit: 'time', tonne_rate: null, sort: 5 },
+  { slug: 'painter', name_en: 'Painter', icon: 'paint', daily_rate: 900, hourly_rate: 200, price_unit: 'time', tonne_rate: null, sort: 6 },
+  { slug: 'plumber', name_en: 'Plumber', icon: 'wrench', daily_rate: 900, hourly_rate: 250, price_unit: 'time', tonne_rate: null, sort: 7 },
+  { slug: 'electrician', name_en: 'Electrician', icon: 'zap', daily_rate: 1000, hourly_rate: 250, price_unit: 'time', tonne_rate: null, sort: 8 },
 ];
 
-export type Person = { phone: string; name: string; role: 'admin' | 'customer' | 'worker'; lang?: 'en' | 'hi' };
+type Rates = { daily_rate: number; hourly_rate: number; price_unit: string; tonne_rate: number | null };
+
+/** Labour for one worker, as the database's job_labour() computes it. */
+export function labourFor(c: Rates, minutes: number, tonnes: number | null, workers: number, workerDaily?: number | null) {
+  if (c.price_unit === 'tonne') {
+    if (!tonnes || tonnes <= 0) throw new Error('weight in tonnes is required');
+    return Math.ceil((c.tonne_rate! * tonnes) / Math.max(workers, 1));
+  }
+  if (minutes >= 480) return (workerDaily ?? c.daily_rate) * Math.ceil(minutes / 480);
+  return Math.ceil((c.hourly_rate * minutes) / 60);
+}
+
+export type Person = { phone: string; name: string; role: 'admin' | 'customer' | 'worker' };
 export const admin: Person = { phone: '919999900000', name: 'Kamvale Admin', role: 'admin' };
 export const customers: Person[] = [
   { phone: '919999900001', name: 'Amit Sharma', role: 'customer' },
   { phone: '919999900002', name: 'Priya Verma', role: 'customer' },
-  { phone: '919999900003', name: 'Rohit Gupta', role: 'customer', lang: 'hi' },
+  { phone: '919999900003', name: 'Rohit Gupta', role: 'customer' },
 ];
 
 export type WorkerSeed = Person & {
   cats: string[]; area: string; lat: number; lng: number; exp: number; rating: number; count: number;
-  jobs: number; status: 'approved' | 'pending'; available: boolean; bio: string; upi: string;
+  jobs: number; status: 'approved' | 'pending'; available: boolean; bio: string; upi: string; age: number;
 };
 const w = (i: number, name: string, cats: string[], area: string, lat: number, lng: number, exp: number,
            rating: number, count: number, status: 'approved' | 'pending' = 'approved', available = true): WorkerSeed => ({
@@ -29,6 +41,7 @@ const w = (i: number, name: string, cats: string[], area: string, lat: number, l
   jobs: count + Math.round(count * 0.15), status, available,
   bio: `${exp} year${exp === 1 ? '' : 's'} of experience in ${cats.join(', ')} work around ${area}.`,
   upi: `${name.split(' ')[0].toLowerCase()}${i}@upi`,
+  age: 22 + ((i * 7) % 24),
 });
 export const workers: WorkerSeed[] = [
   w(1, 'Ramesh Yadav', ['loading', 'furniture', 'helper'], 'Transport Nagar', 26.8990, 75.8390, 5, 4.8, 320),

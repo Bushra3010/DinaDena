@@ -27,7 +27,9 @@ function FitBounds({ markers, fit }: { markers: MapMarker[]; fit: boolean }) {
   const key = fit ? markers.map((m) => `${m.lat.toFixed(4)},${m.lng.toFixed(4)}`).join('|') : '';
   useEffect(() => {
     if (!fit || markers.length < 2) return;
-    map.fitBounds(L.latLngBounds(markers.map((m) => [m.lat, m.lng])), { padding: [40, 40], maxZoom: 15 });
+    // No animation: a screen can swap its map out mid-animation (e.g. at check-in), which makes
+    // Leaflet read positions from removed panes ("_leaflet_pos" of undefined).
+    map.fitBounds(L.latLngBounds(markers.map((m) => [m.lat, m.lng])), { padding: [40, 40], maxZoom: 15, animate: false });
     // Only refit when the set of points changes enough to alter the key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, map]);
@@ -37,7 +39,7 @@ function FitBounds({ markers, fit }: { markers: MapMarker[]; fit: boolean }) {
 function Recenter({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
   useEffect(() => {
-    map.setView([lat, lng]);
+    map.setView([lat, lng], undefined, { animate: false });
   }, [lat, lng, map]);
   return null;
 }

@@ -1,5 +1,5 @@
 export type Role = 'customer' | 'worker' | 'admin';
-export type Lang = 'en' | 'hi';
+export type Lang = 'en';
 export type WorkerStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type JobStatus = 'open' | 'booked' | 'in_progress' | 'completed' | 'cancelled';
 export type BookingStatus =
@@ -26,10 +26,12 @@ export type Category = {
   id: string;
   slug: string;
   name_en: string;
-  name_hi: string;
   icon: string;
   daily_rate: number;
   hourly_rate: number;
+  /** 'tonne': priced per tonne of goods for the whole job (loading & unloading). */
+  price_unit: 'time' | 'tonne';
+  tonne_rate: number | null;
   active: boolean;
   sort: number;
 };
@@ -39,6 +41,7 @@ export type WorkerProfile = {
   category_ids: string[];
   bio: string | null;
   experience_years: number;
+  age: number | null;
   home_area: string | null;
   status: WorkerStatus;
   verified: boolean;
@@ -60,6 +63,8 @@ export type WorkerPrivate = {
   bank_name: string | null;
   bank_account_last4: string | null;
   upi_id: string | null;
+  upi_qr_url: string | null;
+  accepts_cash: boolean;
 };
 
 export type WorkerCard = {
@@ -76,6 +81,7 @@ export type WorkerCard = {
   jobs_completed: number;
   daily_rate: number;
   distance_km: number;
+  age: number | null;
 };
 
 export type Job = {
@@ -96,13 +102,14 @@ export type Job = {
   rate_per_worker: number;
   platform_fee: number;
   photo_url: string | null;
+  weight_tonnes: number | null;
   status: JobStatus;
   created_at: string;
 };
 
 export type NearbyJob = Pick<Job,
   'id' | 'code' | 'title' | 'description' | 'category_id' | 'area' | 'address' | 'lat' | 'lng' | 'start_at' |
-  'duration_minutes' | 'workers_needed' | 'rate_per_worker' | 'photo_url' | 'created_at'> & {
+  'duration_minutes' | 'workers_needed' | 'rate_per_worker' | 'photo_url' | 'created_at' | 'weight_tonnes'> & {
   slots_filled: number;
   customer_name: string | null;
   distance_km: number;
@@ -199,6 +206,17 @@ export type Settings = {
   platform_fee_per_worker: number;
   request_timeout_minutes: number;
   search_radius_km: number;
+};
+
+export type PaymentMethod = 'upi' | 'worker_upi' | 'cash';
+
+export type WorkerPaymentInfo = {
+  booking_id: string;
+  worker_id: string;
+  full_name: string | null;
+  upi_id: string | null;
+  upi_qr_url: string | null;
+  accepts_cash: boolean;
 };
 
 export type Quote = {

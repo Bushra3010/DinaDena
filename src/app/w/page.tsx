@@ -2,14 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, BadgeCheck, Bell, ChevronRight, CircleX, ClipboardCheck, Clock, MapPin, Star } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Bell, ChevronRight, Circle, CircleCheck, CircleX, ClipboardCheck, Clock, MapPin, Star } from 'lucide-react';
 import { CategoryIcon } from '@/components/CategoryIcon';
+import { LogoMark } from '@/components/Logo';
 import { WorkerJobCard } from '@/components/worker/WorkerJobCard';
 import { useUnreadCount } from '@/components/MobileShell';
 import { Alert, Button, Card, Modal, PageLoader, SectionTitle, StatusPill, Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { dateTime, rupees } from '@/lib/format';
-import { useCategories, useLoad, useRealtime } from '@/lib/hooks';
+import { useCategories, useLoad, useRealtime, useSettings } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { rpc, supabase, usingMock } from '@/lib/supabase';
 import type { Booking, Job, LedgerEntry, NearbyJob } from '@/lib/types';
@@ -17,7 +18,7 @@ import { useMyWorker } from '@/lib/worker';
 
 export default function WorkerHome() {
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const categories = useCategories();
   const unread = useUnreadCount(profile?.id);
   const { data: me, reload: reloadMe, setData: setMe } = useMyWorker(profile?.id);
@@ -41,11 +42,23 @@ export default function WorkerHome() {
   useRealtime('bookings', `worker_id=eq.${profile!.id}`, reload);
   useRealtime('notifications', `user_id=eq.${profile!.id}`, reloadMe);
 
-  const { data: nearby, reload: reloadNearby } = useLoad(() => rpc<NearbyJob[]>('nearby_open_jobs', { p_radius_km: 10 }), [profile?.id]);
+  const settings = useSettings();
+  const radius = settings?.search_radius_km ?? 2.5;
+  const { data: nearby, reload: reloadNearby } = useLoad(
+    () => rpc<NearbyJob[]>('nearby_open_jobs', { p_radius_km: radius }), [profile?.id, radius, me?.profile.available]);
   useRealtime('jobs', 'status=eq.open', reloadNearby);
 
   if (!me) return <PageLoader />;
   const wp = me.profile;
+  const pr = me.private;
+  // What a worker must add before their profile is complete and can be verified.
+  const checklist = [
+    { done: !!profile?.avatar_url, label: t('doc_photo') },
+    { done: wp.age != null, label: t('age') },
+    { done: !!pr?.id_doc_path, label: t('identity_document') },
+    { done: !!(pr?.upi_id || pr?.upi_qr_url), label: t('doc_payment') },
+  ];
+  const missing = checklist.filter((c) => !c.done);
   const weekTotal = data?.ledger.reduce((s, l) => s + l.amount, 0) ?? 0;
 
   async function setAvailable(v: boolean) {
@@ -60,7 +73,10 @@ export default function WorkerHome() {
   return (
     <div className="pb-6">
       <header className="flex items-center justify-between bg-white px-4 py-3">
-        <Link href="/w" className="worker-wordmark">Kamvale</Link>
+        <Link href="/w" className="flex items-center gap-1.5" aria-label="Kamvale">
+          <LogoMark className="size-9" />
+          <span className="worker-wordmark"><span className="text-[#1f242c]">Kam</span><span className="text-brand-500">vale</span></span>
+        </Link>
         <span className="ml-auto mr-4 flex items-center gap-1.5 text-sm"><MapPin className="size-5 text-brand-500" />Jaipur</span>
         <Link href="/w/notifications" aria-label={t('notifications')} className="relative flex size-11 items-center justify-center rounded-full hover:bg-brand-50">
           <Bell className="size-5.5" />
@@ -70,10 +86,10 @@ export default function WorkerHome() {
 
       <div className="space-y-4 p-4">
         <section className="worker-greeting" style={{ padding: '12px 16px' }}>
-          <p className="text-sm">{lang === 'hi' ? 'नमस्ते,' : 'Good ' + (new Date().getHours() < 12 ? 'morning,' : new Date().getHours() < 17 ? 'afternoon,' : 'evening,')}</p>
+          <p className="text-sm">{'Good ' + (new Date().getHours() < 12 ? 'morning,' : new Date().getHours() < 17 ? 'afternoon,' : 'evening,')}</p>
           <h1 className="mt-0.5 text-2xl font-bold leading-tight tracking-tight">{profile?.full_name?.split(' ')[0]}</h1>
           {wp.verified && <p className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-emerald-700"><BadgeCheck className="size-4" />{t('verified_worker')}</p>}
-          <p className="mt-1 text-[13px] leading-snug text-muted">{lang === 'hi' ? 'स्थानीय काम। अपने लोग। बेहतर दिन।' : 'Find local work. Real people. Better days.'}</p>
+          <p className="mt-1 text-[13px] leading-snug text-muted">{'Find local work. Real people. Better days.'}</p>
         </section>
 
         {wp.status === 'pending' && (
@@ -95,11 +111,30 @@ export default function WorkerHome() {
         {wp.status === 'rejected' && <Alert tone="red" icon={<CircleX className="size-5" />} title={t('profile_rejected')}>{wp.rejection_reason}</Alert>}
         {wp.status === 'suspended' && <Alert tone="red" icon={<CircleX className="size-5" />} title={t('profile_suspended')}>{wp.rejection_reason}</Alert>}
 
-        <Card className="flex items-center gap-3 p-3.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100"><span className={wp.available ? "size-3 rounded-full bg-emerald-500" : "size-3 rounded-full bg-slate-400"} /></span>
+        {missing.length > 0 && (
+          <Link href="/w/register">
+            <Card className="border-amber-300 bg-amber-50 p-3.5">
+              <p className="font-bold text-amber-900">{t('complete_profile')}</p>
+              <p className="text-xs text-amber-900/80">{wp.verified ? t('complete_profile_sub_verified') : t('complete_profile_sub')}</p>
+              <ul className="mt-2 grid grid-cols-2 gap-1.5 text-sm">
+                {checklist.map((c) => (
+                  <li key={c.label} className="flex items-center gap-1.5">
+                    {c.done ? <CircleCheck className="size-4 text-emerald-600" /> : <Circle className="size-4 text-amber-600" />}
+                    <span className={c.done ? 'text-muted line-through' : 'font-semibold'}>{c.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </Link>
+        )}
+
+        <Card className={wp.available ? 'flex items-center gap-3 border-emerald-300 p-3.5' : 'flex items-center gap-3 p-3.5'}>
+          <span className={wp.available ? 'flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100' : 'flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100'}>
+            <span className={wp.available ? 'size-3 animate-pulse rounded-full bg-emerald-500' : 'size-3 rounded-full bg-slate-400'} />
+          </span>
           <div className="flex-1">
-            <p className="font-bold">{t('available_for_work')}</p>
-            <p className="text-xs text-muted">{wp.verified ? t('available_sub') : t('available_locked')}</p>
+            <p className="font-bold">{t('available_for_work')} · <span className={wp.available ? 'text-emerald-700' : 'text-muted'}>{wp.available ? t('online') : t('offline')}</span></p>
+            <p className="text-xs text-muted">{!wp.verified ? t('available_locked') : wp.available ? t('available_sub') : t('offline_sub')}</p>
           </div>
           <Toggle checked={wp.available} disabled={toggling} onChange={setAvailable} label={t('available_for_work')} />
         </Card>
@@ -117,7 +152,7 @@ export default function WorkerHome() {
                       <CategoryIcon icon={cat?.icon} boxed className="size-11" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold">{j?.title}</p>
-                        <p className="truncate text-xs text-muted">{j?.area} · {j && dateTime(j.start_at, lang)}</p>
+                        <p className="truncate text-xs text-muted">{j?.area} · {j && dateTime(j.start_at)}</p>
                       </div>
                       <StatusPill status={b.status} />
                     </Card>
@@ -140,8 +175,10 @@ export default function WorkerHome() {
         <section>
           <SectionTitle action={<Link href="/w/jobs" className="text-sm font-medium text-brand-500">{t('view_all')}</Link>}>{t('nearby_jobs')}</SectionTitle>
           <div className="space-y-3">{nearby?.slice(0, 2).map((job) => <WorkerJobCard key={job.id} job={job} compact />)}</div>
-          {nearby?.length === 0 && <p className="py-4 text-sm text-muted">{t('no_nearby_jobs')}</p>}
-          <Link href="/w/jobs" className="worker-primary mt-3 flex min-h-13 items-center justify-center gap-3">{lang === 'hi' ? 'काम खोजें' : 'Explore jobs'}<ArrowRight className="size-5" /></Link>
+          {wp.verified && !wp.available
+            ? <p className="py-4 text-sm text-muted">{t('go_online_hint')}</p>
+            : nearby?.length === 0 && <p className="py-4 text-sm text-muted">{t('no_nearby_jobs')}</p>}
+          <Link href="/w/jobs" className="worker-primary mt-3 flex min-h-13 items-center justify-center gap-3">{'Explore jobs'}<ArrowRight className="size-5" /></Link>
         </section>
 
         <Modal open={lockedOpen} onClose={() => setLockedOpen(false)} title={t('under_verification')}>

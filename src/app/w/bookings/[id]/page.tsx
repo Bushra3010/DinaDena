@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   CircleCheck, Clock, IndianRupee, MapPin, MessageSquare, Navigation, Phone, ShieldCheck,
-  Timer, TriangleAlert, Wallet,
+  Timer, TriangleAlert, Wallet, Weight,
 } from 'lucide-react';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { ComplaintButton } from '@/components/ComplaintButton';
@@ -26,7 +26,7 @@ const EXTRA_MIN = 30;
 export default function WorkerBooking() {
   const { id } = useParams<{ id: string }>();
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const categories = useCategories();
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -88,7 +88,7 @@ export default function WorkerBooking() {
     setOtp('');
     if (!r.ok) {
       if (r.error === 'wrong_otp') throw new Error(t('wrong_otp', { n: r.attempts_left ?? 0 }));
-      if (r.error === 'locked') throw new Error(t('otp_locked', { time: timeOnly(r.locked_until!, lang) }));
+      if (r.error === 'locked') throw new Error(t('otp_locked', { time: timeOnly(r.locked_until!) }));
       if (r.error === 'otp_not_issued') throw new Error(b.status === 'in_progress' ? t('share_otp_end', { name: '' }) : t('share_otp_start', { name: '' }));
       throw new Error(r.error);
     }
@@ -128,7 +128,8 @@ export default function WorkerBooking() {
       {job.description && <p className="mt-2 text-sm text-muted">{job.description}</p>}
       <div className="mt-3 space-y-1.5 text-sm">
         <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" />{job.address}</p>
-        <p className="flex items-center gap-2"><Clock className="size-4 text-muted" />{dateTime(job.start_at, lang)} · {duration(job.duration_minutes, lang)}</p>
+        <p className="flex items-center gap-2"><Clock className="size-4 text-muted" />{dateTime(job.start_at)} · {duration(job.duration_minutes)}</p>
+        {job.weight_tonnes != null && <p className="flex items-center gap-2"><Weight className="size-4 text-muted" />{t('tonnes', { n: job.weight_tonnes })} · {t('fixed_price')}</p>}
         <p className="flex items-center gap-2"><IndianRupee className="size-4 text-muted" />{rupees(b.amount)} {t('per_worker')}</p>
       </div>
     </Card>
@@ -167,6 +168,11 @@ export default function WorkerBooking() {
                 <div className="h-full rounded-full bg-brand-500" style={{ width: `${(filled / job.workers_needed) * 100}%` }} />
               </div>
             )}
+            {/* The customer's work location, shared as soon as the worker is hired. */}
+            <section>
+              <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold"><MapPin className="size-4 text-brand-500" />{t('customer_location')}</p>
+              <MapView className="h-44" center={job} markers={[{ id: 'job', lat: job.lat, lng: job.lng, kind: 'job', tooltip: job.address }]} />
+            </section>
             {jobCard}
             {customerCard}
             <div className="grid grid-cols-2 gap-2">
@@ -213,13 +219,13 @@ export default function WorkerBooking() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-muted">{t('estimated_time')}</p>
-                  <p className="font-bold">{duration(job.duration_minutes + b.extra_minutes_approved, lang)}</p>
+                  <p className="font-bold">{duration(job.duration_minutes + b.extra_minutes_approved)}</p>
                 </div>
               </div>
             </Card>
             {customerCard}
             <Card className="flex items-center gap-3 p-4"><Wallet className="size-12 rounded-full bg-brand-50 p-3 text-brand-500" /><div><p className="text-sm font-bold">{t('expected_earnings')}</p><p className="mt-1 text-3xl font-bold text-brand-500">{rupees(b.amount + Math.ceil(((cat?.hourly_rate ?? 0) * b.extra_minutes_approved) / 60))} <span className="text-sm font-normal text-muted">{t('per_worker')}</span></p></div></Card>
-            <Card className="border-brand-200 bg-brand-50 p-4">
+            {job.weight_tonnes == null && <Card className="border-brand-200 bg-brand-50 p-4">
               <p className="font-bold text-sky-900">{t('need_more_time')}</p>
               {b.extra_minutes_requested > 0 ? (
                 <p className="mt-1 text-sm text-sky-900">{t('extra_pending', { n: b.extra_minutes_requested })}</p>
@@ -233,7 +239,7 @@ export default function WorkerBooking() {
                 </>
               )}
               {b.extra_minutes_approved > 0 && <p className="mt-2 text-sm font-semibold text-emerald-700">{t('extra_approved', { n: b.extra_minutes_approved })}</p>}
-            </Card>
+            </Card>}
             <OtpCard label={t('enter_end_otp')} otp={otp} setOtp={setOtp} busy={busy === 'otp'} onSubmit={verifyOtp} cta={t('end_work')} danger />
           </>
         )}
@@ -253,12 +259,12 @@ export default function WorkerBooking() {
               <div className="mt-3 border-t border-line pt-3"><KeyValue strong k={t('total_earned')} v={rupees(b.amount)} /></div>
             </Card>
             {b.paid_at
-              ? <Alert tone="green" icon={<CircleCheck className="size-5" />} title={t('payment_received')}>{dateOnly(b.paid_at, lang)} {timeOnly(b.paid_at, lang)}</Alert>
+              ? <Alert tone="green" icon={<CircleCheck className="size-5" />} title={t('payment_received')}>{dateOnly(b.paid_at)} {timeOnly(b.paid_at)}</Alert>
               : <Alert tone="amber" icon={<Clock className="size-5" />} title={t('payout_pending')}>{t('payout_pending_sub')}</Alert>}
             <RateCustomer bookingId={id} existing={review} name={customer?.full_name ?? ''} onDone={reload} />
             <Card className="p-4">
               <SectionTitle action={<LinkButton href="/w/earnings" variant="ghost" size="sm">{t('view_all')}</LinkButton>}>{t('recent_transactions')}</SectionTitle>
-              {ledger.map((l) => <KeyValue key={l.id} k={dateOnly(l.created_at, lang)} v={<span className={l.amount < 0 ? 'text-red-600' : 'text-emerald-700'}>{rupees(l.amount)}</span>} />)}
+              {ledger.map((l) => <KeyValue key={l.id} k={dateOnly(l.created_at)} v={<span className={l.amount < 0 ? 'text-red-600' : 'text-emerald-700'}>{rupees(l.amount)}</span>} />)}
             </Card>
             <ComplaintButton jobId={job.id} bookingId={id} label={t('report_issue')} variant="danger" />
           </>

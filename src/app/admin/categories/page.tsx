@@ -26,13 +26,13 @@ export default function Categories() {
       {loading && !data ? <PageLoader /> : data && (
         <div className="grid gap-4 xl:grid-cols-3">
           <div className="xl:col-span-2">
-            <Table empty={!data.cats.length} head={['Trade', 'Hindi', 'Daily rate (8h)', 'Hourly (quick jobs)', 'Active', '']}>
+            <Table empty={!data.cats.length} head={['Trade', 'Daily rate (8h)', 'Hourly (quick jobs)', 'Per tonne', 'Active', '']}>
               {data.cats.map((c) => (
                 <tr key={c.id}>
                   <Td><div className="flex items-center gap-2"><CategoryIcon icon={c.icon} boxed className="size-9 rounded-xl" /><span className="font-medium">{c.name_en}</span></div></Td>
-                  <Td>{c.name_hi}</Td>
                   <Td className="tabular-nums">₹{c.daily_rate}</Td>
                   <Td className="tabular-nums">₹{c.hourly_rate}</Td>
+                  <Td className="tabular-nums">{c.price_unit === 'tonne' ? `₹${c.tonne_rate}` : '—'}</Td>
                   <Td><Toggle checked={c.active} label={`${c.name_en} active`} onChange={async (v) => { await supabase.from('categories').update({ active: v }).eq('id', c.id); reload(); }} /></Td>
                   <Td><Button size="sm" variant="outline" onClick={() => setEditing(c)}>Edit</Button></Td>
                 </tr>
@@ -54,11 +54,13 @@ function CategoryModal({ value, onClose, onSaved }: { value: Partial<Category>; 
   const set = (patch: Partial<Category>) => setC((x) => ({ ...x, ...patch }));
 
   async function save() {
-    if (!c.name_en?.trim() || !c.name_hi?.trim() || !c.daily_rate || !c.hourly_rate) return setError('All fields are required.');
+    if (!c.name_en?.trim() || !c.daily_rate || !c.hourly_rate) return setError('All fields are required.');
+    if (c.price_unit === 'tonne' && !c.tonne_rate) return setError('Set the rate per tonne.');
     setBusy(true);
     const row = {
-      name_en: c.name_en.trim(), name_hi: c.name_hi.trim(), icon: c.icon ?? 'hammer',
+      name_en: c.name_en.trim(), icon: c.icon ?? 'hammer',
       daily_rate: c.daily_rate, hourly_rate: c.hourly_rate, active: c.active ?? true,
+      price_unit: c.price_unit ?? 'time', tonne_rate: c.price_unit === 'tonne' ? c.tonne_rate : null,
     };
     const { error } = c.id
       ? await supabase.from('categories').update(row).eq('id', c.id)
@@ -72,10 +74,18 @@ function CategoryModal({ value, onClose, onSaved }: { value: Partial<Category>; 
     <Modal open onClose={onClose} title={c.id ? `Edit ${value.name_en}` : 'Add category'}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Name (English)" htmlFor="f1"><Input id="f1" value={c.name_en ?? ''} onChange={(e) => set({ name_en: e.target.value })} /></Field>
-          <Field label="Name (Hindi)" htmlFor="f2"><Input id="f2" value={c.name_hi ?? ''} onChange={(e) => set({ name_hi: e.target.value })} /></Field>
+          <div className="col-span-2"><Field label="Name" htmlFor="f1"><Input id="f1" value={c.name_en ?? ''} onChange={(e) => set({ name_en: e.target.value })} /></Field></div>
           <Field label="Daily rate ₹" htmlFor="f3"><Input id="f3" inputMode="numeric" value={c.daily_rate ?? ''} onChange={(e) => set({ daily_rate: Number(e.target.value.replace(/\D/g, '')) })} /></Field>
           <Field label="Hourly rate ₹" htmlFor="f4"><Input id="f4" inputMode="numeric" value={c.hourly_rate ?? ''} onChange={(e) => set({ hourly_rate: Number(e.target.value.replace(/\D/g, '')) })} /></Field>
+          <Field label="Priced by" htmlFor="f9">
+            <Select id="f9" value={c.price_unit ?? 'time'} onChange={(e) => set({ price_unit: e.target.value as 'time' | 'tonne' })}>
+              <option value="time">Time (hour / day)</option>
+              <option value="tonne">Weight (per tonne)</option>
+            </Select>
+          </Field>
+          {c.price_unit === 'tonne' && (
+            <Field label="Rate per tonne ₹" htmlFor="f10"><Input id="f10" inputMode="numeric" value={c.tonne_rate ?? ''} onChange={(e) => set({ tonne_rate: Number(e.target.value.replace(/\D/g, '')) || null })} /></Field>
+          )}
         </div>
         <Field label="Icon" htmlFor="f5">
           <div className="flex items-center gap-2">
@@ -95,12 +105,18 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
+  // The radius takes decimals (e.g. 2.5 km), so it is edited as text.
+  const [radius, setRadius] = useState(String(settings.search_radius_km));
   return (
     <Card className="h-fit space-y-3 p-5">
       <SectionTitle>Platform settings</SectionTitle>
       <Field label="Platform fee per worker ₹" htmlFor="f6"><Input id="f6" inputMode="numeric" value={s.platform_fee_per_worker} onChange={(e) => setS({ ...s, platform_fee_per_worker: num(e.target.value) })} /></Field>
       <Field label="Worker response time (minutes)" htmlFor="f7"><Input id="f7" inputMode="numeric" value={s.request_timeout_minutes} onChange={(e) => setS({ ...s, request_timeout_minutes: num(e.target.value) })} /></Field>
-      <Field label="Search radius (km)" htmlFor="f8"><Input id="f8" inputMode="numeric" value={s.search_radius_km} onChange={(e) => setS({ ...s, search_radius_km: num(e.target.value) })} /></Field>
+      <Field label="Search radius (km)" htmlFor="f8"><Input id="f8" inputMode="decimal" value={radius} onChange={(e) => {
+        const v = e.target.value.replace(/[^\d.]/g, '').replace(/^(\d*\.\d?).*$/, '$1');
+        setRadius(v);
+        setS({ ...s, search_radius_km: Number(v) || 0 });
+      }} /></Field>
       {msg && <Alert tone={msg === 'Saved' ? 'green' : 'red'}>{msg}</Alert>}
       <Button full loading={busy} onClick={async () => {
         setBusy(true);

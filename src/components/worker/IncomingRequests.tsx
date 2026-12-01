@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing, ChevronRight, Clock, IndianRupee, MapPin, Users } from 'lucide-react';
+import { BellRing, ChevronRight, Clock, IndianRupee, MapPin, Users, Weight } from 'lucide-react';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Alert, Avatar, Button, Modal } from '@/components/ui';
 import { duration, elapsed, km, rupees } from '@/lib/format';
 import { useCategories, useLoad, useRealtime, useTick } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
+import { startRinging } from '@/lib/ringtone';
 import { rpc, supabase } from '@/lib/supabase';
 import type { Booking, Job, NearbyJob } from '@/lib/types';
 
@@ -17,7 +18,7 @@ type Incoming =
 
 /** Pops up direct booking requests and new nearby quick jobs (design screen 04). */
 export function IncomingRequests({ userId }: { userId: string }) {
-  const { t, lang, catName } = useI18n();
+  const { t, catName } = useI18n();
   const router = useRouter();
   const categories = useCategories();
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -39,6 +40,7 @@ export function IncomingRequests({ userId }: { userId: string }) {
     const note = (notes ?? []).find((n) => !dismissed.includes(n.id));
     if (!note) return null;
     const jobId = note.link!.split('/').pop();
+    // Returns nothing while the worker is offline, so offline workers get no job pop-ups.
     const nearby = await rpc<NearbyJob[]>('nearby_open_jobs', { p_radius_km: 50 });
     const job = nearby.find((j) => j.id === jobId);
     if (!job) return null;
@@ -48,6 +50,13 @@ export function IncomingRequests({ userId }: { userId: string }) {
   useRealtime('notifications', `user_id=eq.${userId}`, reload);
   useRealtime('bookings', `worker_id=eq.${userId}`, reload);
   const now = useTick(1000, data?.kind === 'request');
+
+  // Ring like an incoming call while a request or new job is on screen (Zomato/Rapido style).
+  const ringId = data ? (data.kind === 'request' ? data.booking.id : data.notificationId) : null;
+  useEffect(() => {
+    if (!ringId) return;
+    return startRinging();
+  }, [ringId]);
 
   if (!data) return null;
   const job = data.job;
@@ -112,7 +121,9 @@ export function IncomingRequests({ userId }: { userId: string }) {
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
           <div><Users className="mx-auto mb-0.5 size-4 text-muted" /><b>{t('slots_available', { n: slotsLeft })}</b></div>
-          <div><Clock className="mx-auto mb-0.5 size-4 text-muted" /><b>{duration(job.duration_minutes, lang)}</b></div>
+          {job.weight_tonnes != null
+            ? <div><Weight className="mx-auto mb-0.5 size-4 text-muted" /><b>{t('tonnes', { n: job.weight_tonnes })}</b></div>
+            : <div><Clock className="mx-auto mb-0.5 size-4 text-muted" /><b>{duration(job.duration_minutes)}</b></div>}
           <div><IndianRupee className="mx-auto mb-0.5 size-4 text-muted" /><b>{rupees(pay)}</b> {t('per_worker')}</div>
         </div>
       </div>

@@ -20,7 +20,7 @@ const PAGE = 20;
 
 export default function WorkerBookings() {
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const categories = useCategories();
   const [tab, setTab] = useState<Tab>('active');
   const [pages, setPages] = useState(1);
@@ -53,7 +53,7 @@ export default function WorkerBookings() {
                   <CategoryIcon icon={cat?.icon} boxed className="size-11" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{j?.title}</p>
-                    <p className="truncate text-xs text-muted">{j?.area} · {j && dateTime(j.start_at, lang)}</p>
+                    <p className="truncate text-xs text-muted">{j?.area} · {j && dateTime(j.start_at)}</p>
                   </div>
                   <div className="space-y-1 text-right">
                     <p className="text-sm font-bold">{rupees(b.amount)}</p>

@@ -7,7 +7,8 @@ export type Row = Record<string, any>; // eslint-disable-line @typescript-eslint
 export type Tables = Record<string, Row[]>;
 type Change = { table: string; rows: Row[] };
 
-const KEY = 'kamvale.mockdb.v1';
+// v2: per-tonne pricing, worker age and payment QR (December 2026 client feedback).
+const KEY = 'kamvale.mockdb.v2';
 const FILES_KEY = 'kamvale.mockfiles.v1';
 
 let db: Tables | null = null;

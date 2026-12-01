@@ -4,7 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   CircleCheck, Clock, IndianRupee, KeyRound, MapPin, MessageSquare, Phone, RotateCcw, Search, ShieldCheck,
-  Timer, TriangleAlert, Users,
+  Timer, TriangleAlert, Users, Weight,
 } from 'lucide-react';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { ComplaintButton } from '@/components/ComplaintButton';
@@ -28,7 +28,7 @@ const LIVE = ['requested', 'accepted', 'on_the_way', 'in_progress'];
 export default function CustomerJob() {
   const { id } = useParams<{ id: string }>();
   const { profile } = useAuth();
-  const { t, lang, catName } = useI18n();
+  const { t, catName } = useI18n();
   const router = useRouter();
   const categories = useCategories();
   const settings = useSettings();
@@ -207,7 +207,7 @@ export default function CustomerJob() {
             </div>
             <div className="text-right text-sm">
               <p className="text-muted">{t('estimated_time')}</p>
-              <p className="font-semibold">{duration(job.duration_minutes + maxExtraMinutes, lang)}</p>
+              <p className="font-semibold">{duration(job.duration_minutes + maxExtraMinutes)}</p>
             </div>
           </Card>
         )}
@@ -222,15 +222,18 @@ export default function CustomerJob() {
               const otp = otps[b.id] && (otps[b.id]!.kind === 'out') === (b.status === 'in_progress') ? otps[b.id] : undefined;
               const needsOtp = ['accepted', 'on_the_way', 'in_progress'].includes(b.status);
               return (
-                <Card key={b.id} className="p-4">
+                <Card key={b.id} className={b.status === 'accepted' ? 'border-emerald-300 p-4' : 'p-4'}>
+                  {b.status === 'accepted' && (
+                    <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-emerald-700"><CircleCheck className="size-4" />{t('worker_accepted_photo')}</p>
+                  )}
                   <div className="flex items-center gap-3">
-                    <Avatar name={w?.full_name} url={w?.avatar_url} size={48} />
+                    <Avatar name={w?.full_name} url={w?.avatar_url} size={b.status === 'requested' ? 48 : 72} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold">{w?.full_name}</p>
                       <div className="flex items-center gap-2"><Stars value={w?.rating_avg ?? 0} count={w?.rating_count} /></div>
                       {eta && <p className="text-xs font-semibold text-violet-700">{t('eta_min', { n: eta })} · {distanceKm(loc!, job).toFixed(1)} km</p>}
                       {b.status === 'in_progress' && b.check_in_at && (
-                        <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="size-3.5" />{t('work_started')} · {timeOnly(b.check_in_at, lang)}</p>
+                        <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="size-3.5" />{t('work_started')} · {timeOnly(b.check_in_at)}</p>
                       )}
                     </div>
                     <StatusPill status={b.status} />
@@ -300,8 +303,9 @@ export default function CustomerJob() {
           </div>
           <div className="mt-3 space-y-1.5 text-sm">
             <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" />{job.address}</p>
-            <p className="flex items-center gap-2"><Clock className="size-4 text-muted" />{dateTime(job.start_at, lang)} · {duration(job.duration_minutes, lang)}</p>
+            <p className="flex items-center gap-2"><Clock className="size-4 text-muted" />{dateTime(job.start_at)} · {duration(job.duration_minutes)}</p>
             <p className="flex items-center gap-2"><Users className="size-4 text-muted" />{job.workers_needed} {job.workers_needed > 1 ? t('workers') : t('worker')}</p>
+            {job.weight_tonnes != null && <p className="flex items-center gap-2"><Weight className="size-4 text-muted" />{t('tonnes', { n: job.weight_tonnes })} · {t('fixed_price')}</p>}
           </div>
           {!allDone && (
             <div className="mt-3 border-t border-line pt-3">
@@ -350,7 +354,7 @@ function workedMinutes(b: Booking) {
 }
 
 function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; workers: Record<string, WorkerInfo> }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const unpaid = bookings.filter((b) => !b.paid_at);
   const labour = unpaid.reduce((s, b) => s + b.amount, 0);
   const fees = unpaid.reduce((s, b) => s + b.platform_fee, 0);
@@ -364,7 +368,7 @@ function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; wo
             <li key={b.id} className="flex items-center gap-3">
               <Avatar name={workers[b.worker_id]?.full_name} size={36} />
               <span className="flex-1 text-sm font-semibold">{workers[b.worker_id]?.full_name}</span>
-              <span className="text-sm text-muted">{duration(Math.max(job.duration_minutes, workedMinutes(b)), lang)}</span>
+              <span className="text-sm text-muted">{duration(Math.max(job.duration_minutes, workedMinutes(b)))}</span>
               <span className="w-16 text-right text-sm font-semibold">{rupees(b.amount)}</span>
             </li>
           ))}
@@ -379,7 +383,7 @@ function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; wo
           <SectionTitle>{t('payment_method')}</SectionTitle>
           <div className="flex items-center gap-3 rounded-xl border-2 border-brand-500 bg-brand-50 p-3">
             <IndianRupee className="size-5 text-brand-600" />
-            <span className="flex-1 text-sm font-semibold">{t('upi_recommended')}</span>
+            <span className="flex-1 text-sm font-semibold">{t('pay_options_sub')}</span>
             <CircleCheck className="size-5 text-brand-500" />
           </div>
         </div>
@@ -393,7 +397,7 @@ function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; wo
 function PaidSection({ job, bookings, workers, payments, reviews, onReviewed }: {
   job: Job; bookings: Booking[]; workers: Record<string, WorkerInfo>; payments: Payment[]; reviews: Review[]; onReviewed: () => void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const ok = payments.filter((p) => p.status === 'success' || p.status === 'refunded');
   const total = ok.reduce((s, p) => s + p.amount, 0);
   const ref = ok[0];
@@ -404,14 +408,14 @@ function PaidSection({ job, bookings, workers, payments, reviews, onReviewed }: 
           <CircleCheck className="size-8 text-emerald-600" />
           <div className="flex-1">
             <p className="font-bold text-emerald-900">{t('payment_success')}</p>
-            <p className="text-sm text-emerald-800">{rupees(total)} · UPI</p>
+            <p className="text-sm text-emerald-800">{rupees(total)} · {ref ? t(`method_${ref.method as 'upi' | 'worker_upi' | 'cash'}`) : 'UPI'}</p>
           </div>
           {ok.some((p) => p.status === 'refunded') && <Badge tone="gray">Refunded</Badge>}
         </div>
         <div className="p-4">
           <SectionTitle>{t('receipt')}</SectionTitle>
           {bookings.map((b) => (
-            <KeyValue key={b.id} k={`${workers[b.worker_id]?.full_name} · ${duration(Math.max(job.duration_minutes, workedMinutes(b)), lang)}`} v={rupees(b.amount)} />
+            <KeyValue key={b.id} k={`${workers[b.worker_id]?.full_name} · ${duration(Math.max(job.duration_minutes, workedMinutes(b)))}`} v={rupees(b.amount)} />
           ))}
           <KeyValue k={t('platform_fee')} v={rupees(bookings.reduce((s, b) => s + b.platform_fee, 0))} />
           <div className="my-1.5 border-t border-line" />
@@ -419,8 +423,9 @@ function PaidSection({ job, bookings, workers, payments, reviews, onReviewed }: 
           {ref && (
             <div className="mt-2 space-y-0.5 text-xs text-muted">
               <p>{t('payment_ref')}: <span className="font-mono">{ref.gateway_payment_id}</span></p>
+              <p>{t('payment_method')}: {t(`method_${ref.method as 'upi' | 'worker_upi' | 'cash'}`)}</p>
               <p>{t('order_id')}: <span className="font-mono">{ref.gateway_order_id}</span></p>
-              <p>{t('paid_on')}: {dateOnly(ref.created_at, lang)} {timeOnly(ref.created_at, lang)}</p>
+              <p>{t('paid_on')}: {dateOnly(ref.created_at)} {timeOnly(ref.created_at)}</p>
             </div>
           )}
         </div>

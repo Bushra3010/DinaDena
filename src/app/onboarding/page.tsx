@@ -14,7 +14,7 @@ export default function OnboardingPage() {
 
 function Onboarding() {
   const { ready, session, profile, updateProfile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   // The role was picked on the login screen; the chooser only shows if it is missing.
   const asParam = useSearchParams().get('as');
@@ -37,7 +37,7 @@ function Onboarding() {
     if (!name.trim()) return setError(t('required'));
     setBusy(true);
     try {
-      await updateProfile({ full_name: name.trim(), role, language: lang, onboarded: true });
+      await updateProfile({ full_name: name.trim(), role, language: 'en', onboarded: true });
       router.replace(role === 'worker' ? '/w/register' : '/c');
     } catch (err) {
       setError((err as Error).message);

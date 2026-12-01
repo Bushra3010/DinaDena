@@ -1,7 +1,7 @@
 'use client';
 
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import type { BookingStatus, Category, JobStatus, Lang } from './types';
+import { createContext, useContext, type ReactNode } from 'react';
+import type { BookingStatus, Category, JobStatus } from './types';
 
 // One translation file for both languages. Hindi must cover every English key (typed below).
 const en = {
@@ -87,7 +87,7 @@ const en = {
   // Customer home
   hello: 'Hello, {name}',
   quick_jobs: 'Quick Jobs',
-  quick_jobs_sub: 'Book nearby help in minutes',
+  quick_jobs_sub: 'Book 1 to 10 nearby workers in minutes',
   quick_jobs_tag: 'Verified workers. Fair wages.',
   daily_workers: 'Daily Workers',
   daily_workers_sub: 'Hire for longer work duration',
@@ -358,426 +358,110 @@ const en = {
 
   // Admin
   admin_console: 'Admin Console',
+  tonnes: '{n} tonnes',
+  tonnes_one: '{n} tonne',
+  per_tonne: 'per tonne',
+  to_load: 'to load / unload',
+  weight_tonnes: 'Weight to load / unload (tonnes)',
+  weight_required: 'Enter the weight in tonnes (0.5 or more)',
+  tonne_price_hint: 'Priced at {rate} per tonne for the whole job, shared between the workers',
+  fixed_price: 'fixed price',
+  online: 'Online',
+  offline: 'Offline',
+  offline_sub: 'You are offline: no job alerts or requests until you turn this on',
+  complete_profile: 'Complete your profile',
+  complete_profile_sub: 'These are needed before an admin can verify you',
+  complete_profile_sub_verified: 'Customers trust and book complete profiles more',
+  doc_photo: 'Your photo',
+  doc_payment: 'UPI ID or QR',
+  age: 'Age',
+  age_years: '{n} yrs',
+  age_invalid: 'Enter your age (18 to 70)',
+  photo_required_hint: 'Tap the photo to add a clear picture of your face (required)',
+  my_payment_qr: 'My UPI QR code',
+  my_payment_qr_sub: 'Customers can scan this to pay you directly',
+  upload_qr: 'Upload QR photo',
+  accept_cash: 'I accept cash',
+  remove: 'Remove',
+  yes: 'Yes',
+  no: 'No',
+  customer_location: 'Customer\'s work location',
+  privacy: 'Privacy',
+  privacy_phone: 'Your phone number is shown only after a booking is accepted, and only until the job ends.',
+  privacy_location_worker: 'Your live location is shared with the customer only while you are on the way or working.',
+  privacy_location_customer: 'Your address is shared only with the workers who accept your job.',
+  privacy_documents: 'Your ID document and bank details are seen only by the Kamvale admin.',
+  privacy_offline: 'When you are offline, customers cannot book you and you are hidden from "online now".',
+  worker_offline_hint: 'This worker is offline right now. Post a quick job to reach everyone online nearby.',
+  need_more_workers: 'Need more than one worker? Post a quick job for up to 10 workers.',
+  no_workers_within: 'No workers within {km} km',
+  search_wider: 'Search within {km} km',
+  workers_looking_for_work: 'Workers looking for work near you',
+  n_online: '{n} online',
+  no_workers_online: 'No workers online within {km} km right now',
+  worker_accepted_photo: 'Accepted your job — this is your worker',
+  pay_options_sub: 'UPI, worker’s QR or cash',
+  method_upi: 'Kamvale UPI',
+  method_worker_upi: 'Worker\'s QR',
+  method_cash: 'Cash',
+  pay_worker_qr_sub: 'Scan each worker’s QR in your UPI app and pay the amount shown, then confirm below.',
+  no_qr_use_id: 'No QR uploaded — pay to the UPI ID',
+  pay_cash_sub: 'Hand the cash to each worker, then confirm below.',
+  confirm_paid_cash: 'I paid {amount} in cash',
+  confirm_paid_upi: 'I paid {amount} to the worker',
+  ledger_direct_payment: 'Paid to you directly',
+  ledger_platform_fee_due: 'Platform fee due',
 };
 
 export type TKey = keyof typeof en;
 
-const hi: Record<TKey, string> = {
-  app_tagline: 'चौक से घर तक',
-  loading: 'लोड हो रहा है…',
-  back: 'वापस',
-  save: 'सेव करें',
-  saving: 'सेव हो रहा है…',
-  cancel: 'रद्द करें',
-  continue: 'आगे बढ़ें',
-  confirm: 'पुष्टि करें',
-  edit: 'बदलें',
-  close: 'बंद करें',
-  retry: 'फिर से कोशिश करें',
-  search: 'खोजें',
-  view_all: 'सभी देखें',
-  view_details: 'विवरण देखें',
-  call: 'कॉल',
-  message: 'संदेश',
-  help: 'मदद',
-  logout: 'लॉग आउट',
-  language: 'भाषा',
-  notifications: 'सूचनाएँ',
-  no_notifications: 'अभी कोई सूचना नहीं',
-  mark_all_read: 'सब पढ़ा हुआ करें',
-  something_wrong: 'कुछ गलत हो गया',
-  required: 'ज़रूरी',
-  optional: 'वैकल्पिक',
-  km_away: '{d} किमी दूर',
-  per_worker: 'प्रति मज़दूर',
-  per_day: 'प्रति दिन',
-  workers: 'मज़दूर',
-  worker: 'मज़दूर',
-  minutes: 'मिनट',
-  now: 'अभी',
-  today: 'आज',
-  total_amount: 'कुल राशि',
-  platform_fee: 'प्लेटफ़ॉर्म शुल्क',
-  labour_amount: 'मज़दूरी',
-  estimated_time: 'अनुमानित समय',
-  verified: 'सत्यापित',
-  rating: 'रेटिंग',
-  reviews: 'समीक्षाएँ',
-  jobs_done: 'पूरे काम',
-  experience: 'अनुभव',
-  years: '{n} साल',
-  years_one: '{n} साल',
-
-  welcome_title: 'मिनटों में कुशल कारीगर बुलाएँ',
-  welcome_sub: 'सत्यापित कारीगर, OTP हाज़िरी और UPI भुगतान',
-  choose_language: 'अपनी भाषा चुनें',
-  login_title: 'मोबाइल नंबर से लॉग इन करें',
-  login_sub: 'हम 6 अंकों का OTP भेजेंगे',
-  mobile_number: 'मोबाइल नंबर',
-  send_otp: 'OTP भेजें',
-  sending: 'भेजा जा रहा है…',
-  enter_otp: '6 अंकों का OTP डालें',
-  otp_sent_to: 'OTP {phone} पर भेजा गया',
-  verify: 'जाँचें',
-  verifying: 'जाँच हो रही है…',
-  resend_otp: 'OTP दोबारा भेजें',
-  resend_in: '{s} सेकंड में दोबारा भेजें',
-  change_number: 'नंबर बदलें',
-  otp_expires: 'OTP 5 मिनट में समाप्त हो जाएगा',
-  invalid_phone: 'सही 10 अंकों का मोबाइल नंबर डालें',
-  wrong_otp: 'गलत OTP। {n} कोशिश बाकी।',
-  otp_locked: 'बहुत बार गलत OTP। {time} के बाद कोशिश करें।',
-  demo_logins: 'डेमो लॉग इन',
-  demo_hint: 'सभी डेमो नंबरों के लिए OTP {otp}',
-  setup_title: 'अपनी प्रोफ़ाइल बनाएँ',
-  your_name: 'आपका पूरा नाम',
-  i_want_to: 'मैं चाहता/चाहती हूँ',
-  role_customer: 'कारीगर बुलाना',
-  role_customer_sub: 'घर या व्यापार के लिए',
-  role_worker: 'काम ढूँढना',
-  role_worker_sub: 'मैं कुशल कारीगर हूँ',
-  not_configured: 'Supabase सेट नहीं है। .env.local में कुंजियाँ जोड़ें (README देखें)।',
-  demo_mode_title: 'डेमो मोड',
-  demo_mode_sub: 'डमी डेटा, इसी ब्राउज़र में सेव। हर व्यक्ति (ग्राहक, मज़दूर, एडमिन) के लिए अलग टैब खोलें।',
-  reset_demo: 'डेमो डेटा रीसेट करें',
-
-  hello: 'नमस्ते, {name}',
-  quick_jobs: 'क्विक जॉब',
-  quick_jobs_sub: 'मिनटों में पास के कारीगर बुलाएँ',
-  quick_jobs_tag: 'सत्यापित कारीगर। उचित मज़दूरी।',
-  daily_workers: 'दैनिक मज़दूर',
-  daily_workers_sub: 'लंबे काम के लिए बुक करें',
-  popular_categories: 'लोकप्रिय काम',
-  recent_bookings: 'हाल की बुकिंग',
-  no_bookings: 'अभी कोई बुकिंग नहीं',
-  search_placeholder: 'काम खोजें: प्लंबर, पेंटर…',
-  nav_home: 'होम',
-  nav_jobs: 'काम',
-  nav_messages: 'सूचनाएँ',
-  nav_profile: 'प्रोफ़ाइल',
-  nav_earnings: 'कमाई',
-
-  create_request: 'काम का अनुरोध बनाएँ',
-  job_type: 'काम का प्रकार',
-  job_title: 'शीर्षक',
-  description: 'विवरण',
-  description_ph: 'जैसे: ट्रक से घर का सामान उतारने के लिए 2 मज़दूर चाहिए',
-  add_photo: 'फ़ोटो जोड़ें',
-  location: 'स्थान',
-  area: 'इलाका',
-  full_address: 'मकान / गली / लैंडमार्क',
-  use_my_location: 'मेरा स्थान लें',
-  number_of_workers: 'मज़दूरों की संख्या',
-  estimated_duration: 'अनुमानित समय',
-  start_time: 'शुरू होने का समय',
-  start_now: 'अभी',
-  start_later: 'बाद में',
-  post_request: 'अनुरोध भेजें',
-  posting: 'भेजा जा रहा है…',
-
-  request_live: 'अनुरोध लाइव',
-  finding_workers: 'पास के मज़दूर ढूँढ रहे हैं…',
-  finding_sub: 'आपका अनुरोध {km} किमी में लाइव है',
-  workers_accepted: '{m} में से {n} मज़दूरों ने स्वीकार किया',
-  notifying_workers: 'हम पास के सत्यापित मज़दूरों को सूचित कर रहे हैं',
-  workers_confirmed: '{m} में से {n} मज़दूर पक्के',
-  searching_another: 'दूसरे मज़दूर की खोज जारी…',
-  all_confirmed: 'सभी मज़दूर पक्के',
-  cancel_request: 'अनुरोध रद्द करें',
-  cancel_confirm: 'यह अनुरोध रद्द करें?',
-  workers_on_the_way: 'मज़दूर रास्ते में हैं',
-  worker_on_the_way: 'रास्ते में',
-  your_location: 'आपका स्थान',
-  eta_min: '{n} मिनट में',
-  active_job: 'चालू काम',
-  elapsed_time: 'बीता समय',
-  started_at: '{t} पर शुरू',
-  arrived: 'पहुँच गए',
-  work_started: 'काम शुरू (OTP सत्यापित)',
-  in_progress: 'काम जारी',
-  request_extra_time: 'अतिरिक्त समय का अनुरोध',
-  extra_time_ask: '{name} {n} मिनट और चाहते हैं, {amount} में',
-  approve: 'मंज़ूर करें',
-  reject: 'अस्वीकार करें',
-  attendance_otp: 'हाज़िरी OTP',
-  start_otp: 'शुरुआत OTP',
-  end_otp: 'समाप्ति OTP',
-  share_otp_start: '{name} के पहुँचने पर काम शुरू करने के लिए यह OTP बताएँ',
-  share_otp_end: 'काम खत्म करने के लिए {name} को यह OTP बताएँ',
-  show_otp: 'OTP दिखाएँ',
-  new_otp: 'नया OTP',
-  complete_job: 'काम पूरा',
-  job_completed: 'काम सफलतापूर्वक पूरा हुआ!',
-  job_completed_sub: 'सभी मज़दूरों ने काम पूरा कर लिया है।',
-  workers_and_hours: 'मज़दूर और घंटे',
-  billing: 'बिल',
-  payment_method: 'भुगतान का तरीका',
-  upi_recommended: 'UPI (सुझाया गया)',
-  pay_amount: '{amount} भुगतान करें',
-  secure_payment: 'Razorpay द्वारा सुरक्षित भुगतान (डेमो)',
-  paid: 'भुगतान हुआ',
-  rate_worker: 'रेटिंग दें',
-  rate_workers: 'मज़दूरों को रेटिंग दें',
-  your_rating: 'आपकी रेटिंग',
-  write_review: 'छोटी समीक्षा लिखें (वैकल्पिक)',
-  submit_review: 'समीक्षा भेजें',
-  thanks_review: 'समीक्षा के लिए धन्यवाद!',
-  booking_rejected: 'मज़दूर ने यह बुकिंग अस्वीकार कर दी',
-  booking_expired: 'मज़दूर ने समय पर जवाब नहीं दिया',
-  find_another: 'दूसरा मज़दूर ढूँढें',
-  job_cancelled: 'यह काम रद्द कर दिया गया',
-  waiting_response: '{name} के जवाब का इंतज़ार',
-  respond_within: 'उनके पास जवाब देने के लिए {n} मिनट हैं',
-
-  workers_near_you: 'आपके पास के मज़दूर',
-  filters: 'फ़िल्टर',
-  min_rating: 'न्यूनतम रेटिंग',
-  max_rate: 'अधिकतम दैनिक दर',
-  any: 'कोई भी',
-  available_now: 'अभी उपलब्ध',
-  busy: 'व्यस्त',
-  no_workers: 'पास में कोई मज़दूर नहीं मिला। फ़िल्टर हटाकर देखें।',
-  sorted_by_distance: 'दूरी के क्रम में · {km} किमी के अंदर',
-  book_now: 'बुक करें',
-  about: 'परिचय',
-  skills: 'कौशल',
-  no_reviews: 'अभी कोई समीक्षा नहीं',
-  booking_review: 'बुकिंग देखें',
-  work_date: 'काम की तारीख',
-  number_of_days: 'दिनों की संख्या',
-  hours: 'घंटे',
-  estimated_amount: 'अनुमानित राशि',
-  confirm_booking: 'बुकिंग पक्की करें',
-  booking_sent: 'बुकिंग अनुरोध भेजा गया',
-
-  payment: 'भुगतान',
-  upi_gateway: 'UPI भुगतान (डेमो)',
-  choose_upi_app: 'किसी भी UPI ऐप से भुगतान करें',
-  demo_gateway_hint: 'यह डेमो गेटवे है। परिणाम चुनें।',
-  simulate_success: 'सफल भुगतान',
-  simulate_failure: 'असफल भुगतान',
-  processing: 'प्रोसेस हो रहा है…',
-  payment_success: 'भुगतान सफल',
-  payment_failed: 'भुगतान असफल',
-  payment_failed_sub: 'कोई पैसा नहीं कटा। फिर से कोशिश करें।',
-  receipt: 'रसीद',
-  payment_ref: 'भुगतान संदर्भ',
-  order_id: 'ऑर्डर आईडी',
-  paid_on: 'भुगतान तिथि',
-  done: 'हो गया',
-  view_invoice: 'रसीद देखें',
-
-  my_jobs: 'मेरे काम',
-  tab_upcoming: 'आने वाले',
-  tab_active: 'चालू',
-  tab_completed: 'पूरे',
-  tab_cancelled: 'रद्द',
-  rebook: 'फिर बुक करें',
-  raise_complaint: 'शिकायत दर्ज करें',
-  need_help: 'मदद चाहिए?',
-  need_help_sub: 'हम 24×7 आपकी मदद के लिए हैं',
-  load_more: 'और देखें',
-  complaint_topic: 'क्या गलत हुआ?',
-  complaint_details: 'समस्या बताएँ',
-  submit: 'भेजें',
-  complaint_sent: 'शिकायत दर्ज हो गई। हमारी टीम संपर्क करेगी।',
-  topic_late: 'मज़दूर देर से आया',
-  topic_noshow: 'मज़दूर नहीं आया',
-  topic_quality: 'काम की गुणवत्ता खराब',
-  topic_payment: 'भुगतान की समस्या',
-  topic_behaviour: 'व्यवहार / सुरक्षा',
-  topic_other: 'अन्य',
-
-  create_worker_account: 'मज़दूर खाता बनाएँ',
-  edit_worker_profile: 'प्रोफ़ाइल बदलें',
-  full_name: 'पूरा नाम',
-  select_skills: 'कौशल चुनें',
-  choose_all: 'जो लागू हों सब चुनें',
-  identity_document: 'पहचान पत्र',
-  upload_id: 'आधार / आईडी अपलोड करें',
-  uploaded: 'अपलोड हुआ',
-  bank_account: 'बैंक खाता (भुगतान के लिए)',
-  bank_name: 'बैंक का नाम',
-  account_last4: 'खाता नं. (अंतिम 4)',
-  upi_id: 'UPI आईडी',
-  home_area: 'घर का इलाका',
-  short_bio: 'छोटा परिचय',
-  submit_profile: 'सत्यापन के लिए भेजें',
-  under_verification: 'आपकी प्रोफ़ाइल की जाँच हो रही है',
-  under_verification_sub: 'हम आपके विवरण जाँचकर खाता मंज़ूर होने पर सूचित करेंगे।',
-  profile_rejected: 'सत्यापन अस्वीकार हुआ',
-  profile_suspended: 'आपका खाता निलंबित है',
-  verified_worker: 'सत्यापित मज़दूर',
-  available_for_work: 'मैं काम के लिए उपलब्ध हूँ',
-  available_sub: 'आपको पास के काम के अनुरोध मिलेंगे',
-  available_locked: 'एडमिन द्वारा प्रोफ़ाइल सत्यापित होने के बाद उपलब्ध',
-  demo_approve_hint: 'डेमो: एडमिन → Workers → Pending में मंज़ूरी दी जाती है। या यह कदम छोड़ें:',
-  demo_approve_now: 'अभी मंज़ूर करें (डेमो)',
-  job_preferences: 'काम की पसंद',
-  pref_quick: 'क्विक जॉब',
-  pref_quick_sub: 'छोटे काम, 1–3 घंटे',
-  pref_daily: 'दैनिक काम',
-  pref_daily_sub: 'लंबा काम, पूरा दिन',
-  todays_earnings: 'आज की कमाई',
-  jobs_completed_n: '{n} काम पूरे',
-  quick_stats: 'झलक',
-  this_week: 'इस हफ़्ते',
-  total_earnings: 'कुल कमाई',
-  nearby_jobs: 'पास के क्विक जॉब',
-  list_view: 'सूची',
-  map_view: 'नक्शा',
-  within_km: '{n} किमी में',
-  workers_needed: '{n} मज़दूर चाहिए',
-  slots_available: '{n} जगह खाली',
-  slots_available_one: '{n} जगह खाली',
-  spots_available: '{n} जगह उपलब्ध',
-  spots_available_one: '{n} जगह उपलब्ध',
-  jobs_near_you: '{n} काम आपके पास',
-  jobs_near_you_one: '{n} काम आपके पास',
-  estimated: 'अनुमानित',
-  no_nearby_jobs: 'अभी पास में कोई काम नहीं',
-  go_online_hint: 'काम की सूचना पाने के लिए “उपलब्ध” चालू करें',
-  new_job_nearby: 'पास में नया क्विक जॉब!',
-  new_booking_request: 'नया बुकिंग अनुरोध!',
-  accept_job: 'काम स्वीकार करें',
-  decline: 'मना करें',
-  accepting: 'स्वीकार हो रहा है…',
-  customer: 'ग्राहक',
-  your_spot_confirmed: 'आपकी जगह पक्की!',
-  slots_filled: '{m} में से {n} जगह भरी',
-  waiting_for_worker: 'दूसरे मज़दूर का इंतज़ार',
-  customer_address: 'ग्राहक का पता',
-  navigate: 'रास्ता देखें',
-  call_customer: 'ग्राहक को कॉल करें',
-  start_trip: 'मैं रास्ते में हूँ',
-  check_in_at_location: 'स्थान पर चेक इन',
-  you_have_arrived: 'आप पहुँच गए',
-  location_privacy: 'हम आपका स्थान सिर्फ़ चालू काम के दौरान पहुँच की पुष्टि के लिए लेते हैं।',
-  enter_start_otp: 'ग्राहक का शुरुआत OTP डालें',
-  enter_end_otp: 'ग्राहक का समाप्ति OTP डालें',
-  check_in_start: 'चेक इन करें और काम शुरू करें',
-  active_work: 'चालू काम',
-  work_in_progress: 'काम जारी है',
-  need_more_time: 'और समय चाहिए?',
-  extra_time_hint: '{n} मिनट और {amount} में माँगें। ग्राहक की मंज़ूरी ज़रूरी।',
-  request_extra: 'अतिरिक्त समय माँगें (+{n} मिनट)',
-  extra_pending: 'ग्राहक की मंज़ूरी का इंतज़ार (+{n} मिनट)',
-  extra_approved: 'ग्राहक ने +{n} मिनट मंज़ूर किए',
-  extra_time_approved: 'मंज़ूर अतिरिक्त समय (अधिकतम)',
-  expected_earnings: 'अनुमानित कमाई',
-  end_work: 'काम खत्म करें',
-  check_out: 'चेक आउट',
-  job_completed_w: 'काम पूरा',
-  work_completed: 'काम पूरा हुआ!',
-  thank_you_work: 'आपके काम के लिए धन्यवाद।',
-  base_payment: 'मूल भुगतान',
-  overtime_payment: 'ओवरटाइम भुगतान',
-  total_earned: 'कुल कमाई',
-  payout_pending: 'भुगतान बाकी',
-  payout_pending_sub: '24 घंटे में राशि आपके बैंक खाते में भेज दी जाएगी।',
-  payment_received: 'भुगतान मिला',
-  recent_transactions: 'हाल के लेन-देन',
-  report_issue: 'समस्या बताएँ',
-  my_work: 'मेरा काम',
-  balance: 'बैलेंस',
-  sharing_location: 'ग्राहक के साथ लाइव स्थान साझा हो रहा है',
-  simulating_route: 'डेमो: आपका रास्ता सिम्युलेट हो रहा है',
-
-  role_tab_customer: 'ग्राहक',
-  role_tab_worker: 'मज़दूर',
-  role_tab_admin: 'एडमिन',
-  change_role: 'भूमिका बदलें',
-  login_title_customer: 'ग्राहक लॉग इन',
-  login_title_worker: 'मज़दूर लॉग इन',
-  login_title_admin: 'एडमिन लॉग इन',
-  continue_as: 'इस रूप में आगे बढ़ें',
-  role_admin_sub: 'Kamvale स्टाफ़',
-  wrong_role: 'यह नंबर {role} के रूप में पंजीकृत है। {role} लॉग इन का उपयोग करें।',
-  not_admin: 'यह नंबर एडमिन खाता नहीं है।',
-  signed_in_other_role: 'आप {name} ({role}) के रूप में लॉग इन हैं',
-  signed_in_other_role_sub: '{target} के रूप में लॉग इन करने के लिए साइन आउट करें, या अपने {role} ऐप पर वापस जाएँ।',
-  sign_out_continue: 'साइन आउट करें और जारी रखें',
-  open_my_app: 'मेरा {role} ऐप खोलें',
-  worker_details: 'काम का विवरण',
-  payout_details: 'भुगतान विवरण',
-  id_verification: 'पहचान सत्यापन',
-  not_uploaded: 'अपलोड नहीं हुआ',
-  member_since: 'सदस्य कब से',
-  edit_profile: 'प्रोफ़ाइल बदलें',
-  saved: 'सेव हो गया',
-  admin_console: 'एडमिन कंसोल',
-};
-
-const dict = { en, hi };
-
-const STATUS: Record<Lang, Record<BookingStatus | JobStatus, string>> = {
-  en: {
-    requested: 'Requested', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired',
-    cancelled: 'Cancelled', on_the_way: 'On the way', in_progress: 'In progress', completed: 'Completed',
-    open: 'Open', booked: 'Booked',
-  },
-  hi: {
-    requested: 'अनुरोध भेजा', accepted: 'स्वीकार', rejected: 'अस्वीकार', expired: 'समय समाप्त',
-    cancelled: 'रद्द', on_the_way: 'रास्ते में', in_progress: 'काम जारी', completed: 'पूरा',
-    open: 'खुला', booked: 'बुक',
-  },
+const STATUS: Record<BookingStatus | JobStatus, string> = {
+  requested: 'Requested', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired',
+  cancelled: 'Cancelled', on_the_way: 'On the way', in_progress: 'In progress', completed: 'Completed',
+  open: 'Open', booked: 'Booked',
 };
 
 export type T = (key: TKey, vars?: Record<string, string | number>) => string;
 
 type I18nValue = {
-  lang: Lang;
-  setLang: (l: Lang) => void;
   t: T;
   status: (s: BookingStatus | JobStatus) => string;
-  catName: (c: Pick<Category, 'name_en' | 'name_hi'> | undefined | null) => string;
+  catName: (c: Pick<Category, 'name_en'> | undefined | null) => string;
 };
 
 const I18nContext = createContext<I18nValue | null>(null);
-const LANG_KEY = 'kamvale.lang';
 
-export function readStoredLang(): Lang | null {
+// First launch shows the welcome screen once. Older installs stored a language under
+// 'kamvale.lang', which also counts as having seen it.
+const WELCOMED_KEY = 'kamvale.welcomed';
+
+export function hasSeenWelcome(): boolean {
   try {
-    const v = localStorage.getItem(LANG_KEY);
-    return v === 'en' || v === 'hi' ? v : null;
+    return !!(localStorage.getItem(WELCOMED_KEY) || localStorage.getItem('kamvale.lang'));
   } catch {
-    return null;
+    return true;
   }
 }
 
-// Language lives in localStorage (works before login) and is mirrored to the profile.
-const langListeners = new Set<() => void>();
-function subscribeLang(cb: () => void) {
-  langListeners.add(cb);
-  return () => langListeners.delete(cb);
+export function markWelcomeSeen() {
+  try {
+    localStorage.setItem(WELCOMED_KEY, '1');
+  } catch {}
 }
 
-export function storeLang(l: Lang) {
-  try {
-    localStorage.setItem(LANG_KEY, l);
-  } catch {}
-  document.documentElement.lang = l;
-  langListeners.forEach((cb) => cb());
-}
+const value: I18nValue = {
+  t: (key, vars) => {
+    // `<key>_one` is the singular form, used when vars.n is 1.
+    const one = vars?.n === 1 && `${key}_one` in en ? (`${key}_one` as TKey) : null;
+    let s: string = en[one ?? key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+    return s;
+  },
+  status: (s) => STATUS[s] ?? s,
+  catName: (c) => c?.name_en ?? '',
+};
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const lang = useSyncExternalStore(subscribeLang, () => readStoredLang() ?? 'en', () => 'en' as Lang);
-  const setLang = storeLang;
-
-  const value = useMemo<I18nValue>(() => ({
-    lang,
-    setLang,
-    t: (key, vars) => {
-      // `<key>_one` is the singular form, used when vars.n is 1.
-      const one = vars?.n === 1 && `${key}_one` in en ? (`${key}_one` as TKey) : null;
-      let s: string = dict[lang][one ?? key] ?? en[one ?? key] ?? key;
-      if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
-      return s;
-    },
-    status: (s) => STATUS[lang][s] ?? s,
-    catName: (c) => (c ? (lang === 'hi' ? c.name_hi : c.name_en) : ''),
-  }), [lang, setLang]);
-
   return <I18nContext value={value}>{children}</I18nContext>;
 }
 

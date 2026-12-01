@@ -21,7 +21,7 @@ const PAGE = 20;
 
 export default function MyBookings() {
   const { profile } = useAuth();
-  const { t, lang, catName } = useI18n();
+  const { t, catName } = useI18n();
   const categories = useCategories();
   const [tab, setTab] = useState<Tab>('upcoming');
   const [pages, setPages] = useState(1);
@@ -80,7 +80,7 @@ export default function MyBookings() {
                       <p className="truncate font-bold">{j.title}</p>
                       <StatusPill status={j.status} />
                     </div>
-                    <p className="text-xs text-muted">{j.code} · {catName(cat)} · {dateTime(j.start_at, lang)}</p>
+                    <p className="text-xs text-muted">{j.code} · {catName(cat)} · {dateTime(j.start_at)}</p>
                     <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted"><MapPin className="size-3" />{j.area ?? j.address}</p>
                   </div>
                 </div>

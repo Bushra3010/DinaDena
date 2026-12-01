@@ -18,14 +18,15 @@ const DEFAULTS: Record<string, () => Row> = {
     admin_note: null, resolved_at: null, job_id: null, booking_id: null,
   }),
   worker_locations: () => ({ recorded_at: nowIso() }),
-  categories: () => ({ active: true, sort: 0, icon: 'hammer' }),
+  categories: () => ({ active: true, sort: 0, icon: 'hammer', price_unit: 'time', tonne_rate: null }),
   notifications: () => ({ read: false, body: null, link: null, device_token: null }),
   worker_profiles: () => ({
     status: 'pending', available: false, daily_rate: null, rating_avg: 0, rating_count: 0, jobs_completed: 0,
-    category_ids: [], experience_years: 0, bio: null, home_area: null, rejection_reason: null,
+    category_ids: [], experience_years: 0, age: null, bio: null, home_area: null, rejection_reason: null,
   }),
   worker_private: () => ({
     home_lat: null, home_lng: null, id_doc_type: null, id_doc_path: null, bank_name: null, bank_account_last4: null, upi_id: null,
+    upi_qr_url: null, accepts_cash: true,
   }),
 };
 

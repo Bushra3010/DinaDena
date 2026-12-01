@@ -33,12 +33,11 @@ export default function Customers() {
       <PageHeader title="Customers" sub="Households and businesses hiring on Kamvale"
         actions={<div className="relative w-64"><Search className="absolute left-3 top-3.5 size-4 text-muted" /><Input aria-label="Search customers" className="pl-9" placeholder="Search name or phone" value={q} onChange={(e) => setQ(e.target.value)} /></div>} />
       {loading && !data ? <PageLoader /> : (
-        <Table empty={!rows.length} head={['Customer', 'Phone', 'Language', 'Jobs', 'Total paid', 'Last job', 'Joined']}>
+        <Table empty={!rows.length} head={['Customer', 'Phone', 'Jobs', 'Total paid', 'Last job', 'Joined']}>
           {rows.map((r) => (
             <tr key={r.id}>
               <Td><div className="flex items-center gap-2"><Avatar name={r.full_name} url={r.avatar_url} size={32} /><span className="font-medium">{r.full_name ?? '—'}</span></div></Td>
               <Td className="whitespace-nowrap">{formatPhone(r.phone)}</Td>
-              <Td className="uppercase">{r.language}</Td>
               <Td className="tabular-nums">{r.jobs}</Td>
               <Td className="tabular-nums">{rupees(r.spent)}</Td>
               <Td className="text-xs text-muted">{r.lastJob ? dateOnly(r.lastJob) : '—'}</Td>

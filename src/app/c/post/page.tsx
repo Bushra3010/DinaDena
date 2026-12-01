@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Camera, Minus, Plus, X } from 'lucide-react';
 import { PlacePicker } from '@/components/PlacePicker';
+import { parseTonnes, WeightInput } from '@/components/WeightInput';
 import { Alert, Button, Card, Chip, Field, Input, KeyValue, Select, Textarea, TopBar } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { duration, rupees } from '@/lib/format';
@@ -20,7 +21,7 @@ export default function PostJobPage() {
 }
 
 function PostJob() {
-  const { t, lang, catName } = useI18n();
+  const { t, catName } = useI18n();
   const { profile } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
@@ -35,6 +36,7 @@ function PostJob() {
   const [place, setPlace] = useState<Place>(myPlace);
   const [workers, setWorkers] = useState(2);
   const [minutes, setMinutes] = useState(60);
+  const [weight, setWeight] = useState('');
   const [startMode, setStartMode] = useState<'now' | 'later'>('now');
   const [startAt, setStartAt] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -53,25 +55,29 @@ function PostJob() {
       setDescription(j.description ?? '');
       setWorkers(j.workers_needed);
       setMinutes(j.duration_minutes);
+      if (j.weight_tonnes != null) setWeight(String(j.weight_tonnes));
       setPlace({ lat: j.lat, lng: j.lng, area: j.area ?? '', address: j.address });
     });
   }, [rebookId]);
 
+  const cat = categories.find((c) => c.id === categoryId);
+  const byWeight = cat?.price_unit === 'tonne';
+  const tonnes = parseTonnes(weight);
   const { data: quote } = useLoad(async () => {
-    if (!categoryId) return null;
-    return rpc<Quote>('price_quote', { p_category: categoryId, p_minutes: minutes, p_workers: workers });
-  }, [categoryId, minutes, workers]);
+    if (!categoryId || (byWeight && !tonnes)) return null;
+    return rpc<Quote>('price_quote', { p_category: categoryId, p_minutes: minutes, p_workers: workers, p_tonnes: byWeight ? tonnes : null });
+  }, [categoryId, minutes, workers, byWeight, tonnes]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!categoryId) return setError(t('required'));
+    if (byWeight && !tonnes) return setError(t('weight_required'));
     if (startMode === 'later' && !startAt) return setError(t('start_time') + ': ' + t('required'));
     setBusy(true);
     try {
       let photoUrl: string | null = null;
       if (photo) photoUrl = publicUrl('job-photos', await uploadFile('job-photos', profile!.id, photo));
-      const cat = categories.find((c) => c.id === categoryId);
       const id = await rpc<string>('create_quick_job', {
         p_category: categoryId,
         p_title: title.trim() || cat?.name_en,
@@ -84,6 +90,7 @@ function PostJob() {
         p_duration_minutes: minutes,
         p_workers: workers,
         p_photo_url: photoUrl,
+        p_weight_tonnes: byWeight ? tonnes : null,
       });
       router.replace(`/c/jobs/${id}`);
     } catch (err) {
@@ -125,6 +132,8 @@ function PostJob() {
           )}
         </div>
 
+        {byWeight && <WeightInput value={weight} onChange={setWeight} rate={cat?.tonne_rate ?? null} />}
+
         <div>
           <p className="mb-1.5 text-sm font-semibold">{t('location')}</p>
           <PlacePicker value={place} onChange={setPlace} />
@@ -141,7 +150,7 @@ function PostJob() {
           </div>
           <Field label={t('estimated_duration')} htmlFor="dur">
             <Select id="dur" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-              {DURATIONS.map((m) => <option key={m} value={m}>{duration(m, lang)}</option>)}
+              {DURATIONS.map((m) => <option key={m} value={m}>{duration(m)}</option>)}
             </Select>
           </Field>
         </div>
@@ -161,6 +170,7 @@ function PostJob() {
 
         {quote && (
           <Card className="bg-brand-50/60 p-4">
+            {byWeight && tonnes && <KeyValue k={`${t('tonnes', { n: tonnes })} × ${rupees(cat?.tonne_rate ?? 0)}`} v={rupees((cat?.tonne_rate ?? 0) * tonnes)} />}
             <KeyValue k={`${t('labour_amount')} (${workers} × ${rupees(quote.rate_per_worker)})`} v={rupees(quote.labour_total)} />
             <KeyValue k={t('platform_fee')} v={rupees(quote.fee_total)} />
             <div className="my-1.5 border-t border-brand-200" />

@@ -2,9 +2,10 @@
 
 import { Suspense, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Users } from 'lucide-react';
 import { PlacePicker } from '@/components/PlacePicker';
-import { Alert, Avatar, Button, Card, Field, Input, KeyValue, PageLoader, Select, Stars, Textarea, TopBar } from '@/components/ui';
+import { parseTonnes, WeightInput } from '@/components/WeightInput';
+import { Alert, Avatar, Button, Card, Field, Input, KeyValue, LinkButton, PageLoader, Select, Stars, Textarea, TopBar } from '@/components/ui';
 import { rupees } from '@/lib/format';
 import { useCategories, useLoad } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
@@ -30,6 +31,7 @@ function BookWorker() {
   const [time, setTime] = useState('09:00');
   const [days, setDays] = useState(1);
   const [notes, setNotes] = useState('');
+  const [weight, setWeight] = useState('');
   const [place, setPlace] = useState<Place>(myPlace);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +41,12 @@ function BookWorker() {
     return r[0] ?? null;
   }, [id]);
   const catId = categoryId || worker?.category_ids[0] || '';
-  const { data: quote } = useLoad(async () => catId
-    ? rpc<Quote>('price_quote', { p_category: catId, p_minutes: days * 480, p_workers: 1, p_worker: id })
-    : null, [catId, days, id]);
+  const cat = categories.find((c) => c.id === catId);
+  const byWeight = cat?.price_unit === 'tonne';
+  const tonnes = parseTonnes(weight);
+  const { data: quote } = useLoad(async () => catId && (!byWeight || tonnes)
+    ? rpc<Quote>('price_quote', { p_category: catId, p_minutes: days * 480, p_workers: 1, p_worker: id, p_tonnes: byWeight ? tonnes : null })
+    : null, [catId, days, id, byWeight, tonnes]);
 
   if (loading && !worker) return <PageLoader />;
   if (!worker) return <TopBar title={t('something_wrong')} back />;
@@ -50,6 +55,7 @@ function BookWorker() {
     setError(null);
     const start = new Date(`${date}T${time}`);
     if (Number.isNaN(start.getTime())) return setError(t('work_date') + ': ' + t('required'));
+    if (byWeight && !tonnes) return setError(t('weight_required'));
     setBusy(true);
     try {
       const jobId = await rpc<string>('book_worker', {
@@ -61,7 +67,8 @@ function BookWorker() {
         p_lat: place.lat,
         p_lng: place.lng,
         p_start_at: start.toISOString(),
-        p_duration_minutes: days * 480,
+        p_duration_minutes: byWeight ? 480 : days * 480,
+        p_weight_tonnes: byWeight ? tonnes : null,
       });
       router.replace(`/c/jobs/${jobId}`);
     } catch (e) {
@@ -97,14 +104,14 @@ function BookWorker() {
           </Field>
         </div>
 
-        <div>
+        {byWeight ? <WeightInput value={weight} onChange={setWeight} rate={cat?.tonne_rate ?? null} /> : <div>
           <p className="mb-1.5 text-sm font-semibold">{t('number_of_days')}</p>
           <div className="flex items-center justify-between rounded-xl border border-line p-1">
             <Button type="button" variant="ghost" size="sm" aria-label="Fewer days" onClick={() => setDays((d) => Math.max(1, d - 1))}><Minus className="size-4" /></Button>
             <span className="text-lg font-bold tabular-nums" aria-live="polite">{days}</span>
             <Button type="button" variant="ghost" size="sm" aria-label="More days" onClick={() => setDays((d) => Math.min(7, d + 1))}><Plus className="size-4" /></Button>
           </div>
-        </div>
+        </div>}
 
         <div>
           <p className="mb-1.5 text-sm font-semibold">{t('location')}</p>
@@ -117,16 +124,24 @@ function BookWorker() {
 
         {quote && (
           <Card className="bg-brand-50/60 p-4">
-            <KeyValue k={`${t('labour_amount')} (${days} × ${rupees(quote.rate_per_worker / days)})`} v={rupees(quote.labour_total)} />
+            <KeyValue k={byWeight && tonnes ? `${t('labour_amount')} (${t('tonnes', { n: tonnes })} × ${rupees(cat?.tonne_rate ?? 0)})`
+              : `${t('labour_amount')} (${days} × ${rupees(quote.rate_per_worker / days)})`} v={rupees(quote.labour_total)} />
             <KeyValue k={t('platform_fee')} v={rupees(quote.fee_total)} />
             <div className="my-1.5 border-t border-brand-200" />
             <KeyValue strong k={t('estimated_amount')} v={rupees(quote.total)} />
           </Card>
         )}
+        {/* A direct booking is for one worker; a quick job can ask for up to 10. */}
+        <Card className="flex items-center gap-3 border-dashed p-3.5">
+          <Users className="size-5 shrink-0 text-brand-500" />
+          <p className="flex-1 text-sm text-muted">{t('need_more_workers')}</p>
+          <LinkButton href={`/c/post?category=${catId}`} size="sm" variant="soft">{t('post_request')}</LinkButton>
+        </Card>
+        {!worker.available && <Alert tone="amber">{t('worker_offline_hint')}</Alert>}
         {error && <Alert tone="red">{error}</Alert>}
       </div>
       <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-[440px] -translate-x-1/2 border-t border-line bg-white p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        <Button size="lg" full loading={busy} onClick={confirm}>{t('confirm_booking')}</Button>
+        <Button size="lg" full loading={busy} disabled={!worker.available} onClick={confirm}>{t('confirm_booking')}</Button>
       </div>
     </div>
   );

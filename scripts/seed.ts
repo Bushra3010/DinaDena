@@ -3,7 +3,7 @@
 // Usage: npm run db:seed   (reads .env.local)
 import { createClient } from '@supabase/supabase-js';
 import { DEMO_OTP } from '../src/lib/demo';
-import { admin, categories, customers, workers, type Person } from '../src/lib/demo-data';
+import { admin, categories, customers, labourFor, workers, type Person } from '../src/lib/demo-data';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -26,7 +26,7 @@ async function ensureUser(p: Person): Promise<string> {
   const existing = await findUserByPhone(p.phone);
   const id = existing ?? (await must(db.auth.admin.createUser({ phone: `+${p.phone}`, phone_confirm: true }), `create ${p.name}`)).user!.id;
   await must(db.from('profiles').upsert({
-    id, phone: p.phone, role: p.role, full_name: p.name, language: p.lang ?? 'en', onboarded: true,
+    id, phone: p.phone, role: p.role, full_name: p.name, language: 'en', onboarded: true,
   }), `profile ${p.name}`);
   return id;
 }
@@ -49,7 +49,7 @@ const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString(
 async function main() {
   console.log('categories…');
   await must(db.from('categories').upsert(categories, { onConflict: 'slug' }), 'categories');
-  const cats = await must(db.from('categories').select('id, slug, daily_rate, hourly_rate'), 'read categories');
+  const cats = await must(db.from('categories').select('id, slug, daily_rate, hourly_rate, price_unit, tonne_rate'), 'read categories');
   const cat = (slug: string) => cats.find((c) => c.slug === slug)!;
 
   console.log('users…');
@@ -61,7 +61,7 @@ async function main() {
     const id = await ensureUser(x);
     wk[x.name] = id;
     await must(db.from('worker_profiles').upsert({
-      user_id: id, category_ids: x.cats.map((s) => cat(s).id), bio: x.bio, experience_years: x.exp,
+      user_id: id, category_ids: x.cats.map((s) => cat(s).id), bio: x.bio, experience_years: x.exp, age: x.age,
       home_area: x.area, status: x.status, available: x.available, rating_avg: x.rating,
       rating_count: x.count, jobs_completed: x.jobs,
     }), `worker ${x.name}`);
@@ -82,15 +82,16 @@ async function main() {
   type JobIn = {
     customer: string; slug: string; type: 'quick' | 'daily'; title: string; description: string;
     address: string; area: string; lat: number; lng: number; start: string; minutes: number; workers: number;
-    status: string; created: string;
+    status: string; created: string; tonnes?: number;
   };
   async function job(j: JobIn) {
     const c = cat(j.slug);
-    const rate = j.minutes >= 480 ? c.daily_rate * Math.ceil(j.minutes / 480) : Math.ceil((c.hourly_rate * j.minutes) / 60);
+    const tonnes = c.price_unit === 'tonne' ? j.tonnes ?? 1 : null;
+    const rate = labourFor(c, j.minutes, tonnes, j.workers);
     const row = await must(db.from('jobs').insert({
       customer_id: cust[j.customer], category_id: c.id, job_type: j.type, title: j.title, description: j.description,
       address: j.address, area: j.area, lat: j.lat, lng: j.lng, start_at: j.start, duration_minutes: j.minutes,
-      workers_needed: j.workers, rate_per_worker: rate, platform_fee: fee, status: j.status, created_at: j.created,
+      workers_needed: j.workers, rate_per_worker: rate, platform_fee: fee, weight_tonnes: tonnes, status: j.status, created_at: j.created,
     }).select('id, rate_per_worker').single(), `job ${j.title}`);
     return row as { id: string; rate_per_worker: number };
   }
@@ -134,7 +135,7 @@ async function main() {
   // 1. Completed and paid quick job, 2 workers, reviewed.
   const j1 = await job({ customer: 'Amit Sharma', slug: 'loading', type: 'quick', title: 'Unload goods from vehicle',
     description: 'Need 2 workers to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
-    area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: hoursAgo(72), minutes: 60, workers: 2,
+    area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: hoursAgo(72), minutes: 60, workers: 2, tonnes: 4,
     status: 'completed', created: hoursAgo(72.2) });
   const b1 = await booking({ jobId: j1.id, customer: 'Amit Sharma', worker: 'Ramesh Yadav', status: 'completed', amount: j1.rate_per_worker, at: 72, paid: true });
   const b2 = await booking({ jobId: j1.id, customer: 'Amit Sharma', worker: 'Sohan Kumar', status: 'completed', amount: j1.rate_per_worker, at: 72, paid: true });
@@ -173,7 +174,7 @@ async function main() {
   // 6. Open quick job with no workers yet — shows up for loading workers nearby.
   await job({ customer: 'Rohit Gupta', slug: 'loading', type: 'quick', title: 'Load furniture into tempo',
     description: 'Shifting house, 3rd floor, no lift', address: 'Near Sodala Circle, Jaipur', area: 'Sodala',
-    lat: 26.9010, lng: 75.7750, start: hoursAgo(-1), minutes: 120, workers: 3, status: 'open', created: hoursAgo(0.1) });
+    lat: 26.9010, lng: 75.7750, start: hoursAgo(-1), minutes: 120, workers: 3, tonnes: 3, status: 'open', created: hoursAgo(0.1) });
 
   // 7. Cancelled.
   await job({ customer: 'Amit Sharma', slug: 'electrician', type: 'quick', title: 'Install ceiling fan',

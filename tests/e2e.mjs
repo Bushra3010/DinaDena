@@ -31,18 +31,18 @@ const page = async (tag, wide) => { const p = await ctx.newPage(); watch(p, tag)
 const roleOf = (phone) => (phone === '9999900000' ? 'admin' : /^99999100/.test(phone) || phone === '9876500002' ? 'worker' : 'customer');
 async function loginAs(p, phone, role = roleOf(phone)) {
   await p.goto(B + '/login/' + role);
-  await p.getByLabel(/Mobile number|मोबाइल नंबर/).fill(phone);
-  await p.getByRole('button', { name: /Send OTP|OTP भेजें/ }).click();
+  await p.getByLabel('Mobile number').fill(phone);
+  await p.getByRole('button', { name: 'Send OTP' }).click();
   await p.getByLabel('Digit 1').fill('123456');
   await p.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 10000 });
   await p.waitForTimeout(500);
 }
 async function logout(p) {
   await p.goto(B + (p.url().includes('/admin') ? '/admin' : p.url().includes('/w') ? '/w/profile' : '/c/profile'));
-  await p.getByRole('button', { name: /Log out|लॉग आउट/ }).click();
+  await p.getByRole('button', { name: 'Log out' }).click();
   await p.waitForURL(/login/);
 }
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kamvale.mockdb.v1')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kamvale.mockdb.v2')));
 const otpOf = async (p, scope) => (await (scope ?? p).locator('p.tracking-\\[0\\.4em\\]').first().innerText()).trim();
 // The customer's card for one worker on the live job screen.
 const card = (p, name) => p.locator('section > div.rounded-2xl').filter({ hasText: name });
@@ -51,17 +51,16 @@ const c = await page('customer');
 const w = await page('worker');
 const a = await page('admin', true);
 
-await section('Welcome: language choice persists, Hindi UI', async () => {
+await section('Welcome: English only, shown once', async () => {
   await c.goto(B + '/');
   await c.waitForURL(/welcome/);
-  await c.getByRole('radio', { name: /हिन्दी/ }).click();
-  await c.getByRole('button', { name: /ग्राहक/ }).click();
+  ok(await c.getByRole('radio').count() === 0, 'no language choice');
+  ok(!/[\u0900-\u097F]/.test(await c.locator('body').innerText()), 'no Hindi text');
+  await c.getByRole('button', { name: /Customer/ }).click();
   await c.waitForURL(/login\/customer/);
-  await c.getByRole('heading', { name: 'ग्राहक लॉग इन' }).waitFor();
+  await c.getByRole('heading', { name: 'Customer login' }).waitFor();
   await c.goto(B + '/');
   await c.waitForURL(/login/); // welcome skipped on later launches
-  await c.evaluate(() => localStorage.setItem('kamvale.lang', 'en'));
-  await c.reload();
 });
 
 await section('Login validation and wrong OTP', async () => {
@@ -84,15 +83,12 @@ await section('New customer: onboarding → home', async () => {
   await c.getByText('Hello, Test').waitFor();
 });
 
-await section('Customer profile: rename, language switch', async () => {
+await section('Customer profile: rename, no language switch', async () => {
   await c.goto(B + '/c/profile');
   await c.getByLabel('Full name').fill('Test Customer Two');
   await c.getByRole('button', { name: 'Save' }).click();
   await c.getByText('Test Customer Two').first().waitFor();
-  await c.getByRole('tab', { name: 'हिन्दी' }).click();
-  await c.getByText('भाषा').waitFor();
-  await c.getByRole('tab', { name: 'English' }).click();
-  await c.getByText('Language').waitFor();
+  ok(await c.getByText('Language').count() === 0, 'no language switch on customer profile');
 });
 
 await section('Route guard: customer cannot open admin/worker', async () => {
@@ -112,6 +108,17 @@ await section('New worker: onboarding → register → pending → demo approve 
   await w.getByRole('button', { name: /Loading & Unloading/ }).click();
   await w.getByRole('button', { name: /Furniture Moving/ }).click();
   await w.getByLabel('Home area').selectOption('Transport Nagar');
+  // Photo, age and ID are required before the profile can be submitted.
+  await w.getByLabel('Age').fill('16');
+  await w.getByRole('button', { name: 'Submit for verification' }).click();
+  await w.getByText('Your photo: Required').waitFor();
+  await w.getByLabel('Photo', { exact: true }).setInputFiles(path.join(FIX, 'photo.jpg'));
+  await w.waitForTimeout(500);
+  await w.getByRole('button', { name: 'Submit for verification' }).click();
+  await w.getByText('Enter your age (18 to 70)').waitFor();
+  await w.getByLabel('Age').fill('30');
+  await w.getByRole('button', { name: 'Submit for verification' }).click();
+  await w.getByText('Identity document: Required').waitFor();
   await w.locator('input[type=file][accept*="pdf"]').setInputFiles(path.join(FIX, 'id.pdf'));
   await w.getByText('Uploaded').waitFor();
   await w.getByLabel('Bank name').fill('SBI');
@@ -127,6 +134,7 @@ await section('New worker: onboarding → register → pending → demo approve 
   await w.goto(B + '/w/jobs');
   await w.getByText('Your profile is under verification').waitFor();
   await w.goto(B + '/w');
+  ok(await w.getByText('Complete your profile').count() === 0, 'complete profile has no checklist');
   await w.getByRole('button', { name: 'Approve me now (demo)' }).click();
   await w.getByText('Verified Worker').waitFor({ timeout: 8000 });
   const sw = w.getByRole('switch');
@@ -134,6 +142,13 @@ await section('New worker: onboarding → register → pending → demo approve 
   await sw.click();
   await w.waitForTimeout(500);
   ok((await sw.getAttribute('aria-checked')) === 'false', 'toggle off');
+  // Offline workers get no jobs at all.
+  await w.getByText(/no job alerts or requests until you turn this on/).waitFor();
+  await w.goto(B + '/w/jobs');
+  await w.getByRole('button', { name: 'Within 10 km' }).click();
+  await w.waitForTimeout(500);
+  ok(await w.getByText('Load furniture into tempo').count() === 0, 'offline: no nearby jobs');
+  await w.goto(B + '/w');
   await sw.click();
   await w.waitForTimeout(500);
   ok((await sw.getAttribute('aria-checked')) === 'true', 'toggle on');
@@ -141,10 +156,12 @@ await section('New worker: onboarding → register → pending → demo approve 
 
 await section('Worker: nearby jobs list, radius chips, map view, accept from detail', async () => {
   await w.goto(B + '/w/jobs');
-  await w.getByText('Load furniture into tempo').waitFor({ timeout: 8000 });
+  ok(await w.getByRole('button', { name: 'Within 2.5 km' }).getAttribute('aria-pressed') === 'true', 'default radius 2.5 km');
   await w.getByRole('button', { name: 'Within 5 km' }).click();
   await w.waitForTimeout(500);
-  await w.getByRole('button', { name: 'Within 20 km' }).click();
+  await w.getByRole('button', { name: 'Within 10 km' }).click();
+  await w.getByText('Load furniture into tempo').waitFor({ timeout: 8000 });
+  await w.getByText('3 tonnes').first().waitFor();
   await w.getByRole('tab', { name: /Map View/ }).click();
   await w.locator('.leaflet-container').waitFor();
   await w.getByRole('tab', { name: /List View/ }).click();
@@ -160,9 +177,11 @@ await section('Worker profile: details, no language switch, edit returns to prof
   await w.goto(B + '/w/profile');
   await w.getByText('Verified Worker').first().waitFor();
   await w.getByText('test@upi').waitFor();
+  await w.getByText('30 years').waitFor();
+  await w.getByText('Privacy').waitFor();
   await w.getByText('SBI ••4321').waitFor();
-  await w.getByText('Uploaded').waitFor();
-  ok(await w.getByRole('tab', { name: 'हिन्दी' }).count() === 0, 'no language switch on worker profile');
+  await w.getByText('Uploaded', { exact: true }).waitFor();
+  ok(await w.getByText('Language').count() === 0, 'no language switch on worker profile');
   await w.getByRole('link', { name: 'Edit profile' }).click();
   await w.waitForURL(/register/);
   await w.getByLabel('Short bio').fill('Strong and careful');
@@ -240,17 +259,6 @@ await section('Login links while already signed in', async () => {
     await x.getByRole('button', { name: 'Send OTP' }).waitFor();
     ok(true, `${me}: sign out and continue shows the ${target} form`);
   }
-  // Hindi copy for the prompt (the profile's language wins, so switch it there).
-  await loginAs(x, '9999900001', 'customer');
-  await x.goto(B + '/c/profile');
-  await x.getByRole('tab', { name: 'हिन्दी' }).click();
-  await x.waitForTimeout(500);
-  await x.goto(B + '/login/worker');
-  await x.getByText(/के रूप में लॉग इन हैं/).waitFor();
-  await x.goto(B + '/c/profile');
-  await x.getByRole('tab', { name: 'English' }).click();
-  await x.waitForTimeout(500);
-  ok(true, 'hindi prompt');
   await x.close();
 });
 
@@ -281,9 +289,9 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
   await logout(w);
   await loginAs(w, '9999910001'); // Ramesh
   const w2 = await page('worker2');
-  await loginAs(w2, '9999910002'); // Sohan
+  await loginAs(w2, '9999910003'); // Mahesh
   await c.goto(B + '/c/post');
-  await c.getByLabel('Job type').selectOption({ label: 'Loading & Unloading' });
+  await c.getByLabel('Job type').selectOption({ label: 'Furniture Moving' });
   await c.getByLabel(/^Title/).fill('Two worker test');
   await c.getByRole('button', { name: 'Post Request' }).click();
   await c.waitForURL(/\/c\/jobs\//);
@@ -303,7 +311,7 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
   await c.waitForTimeout(5500);
   ok(await c.locator('.leaflet-marker-icon').count() >= 3, 'map shows job + 2 workers');
   // OTP lockout for worker 1 (Ramesh)
-  const r = card(c, 'Ramesh Yadav'), so = card(c, 'Sohan Kumar');
+  const r = card(c, 'Ramesh Yadav'), so = card(c, 'Mahesh Meena');
   await r.getByRole('button', { name: 'Show OTP' }).click();
   const otp = await otpOf(c, r);
   const bad = otp === '0000' ? '1111' : '0000';
@@ -341,8 +349,8 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
     await wp.getByText('Work completed!').waitFor({ timeout: 8000 });
   }
   await c.getByText('Job completed successfully!').waitFor({ timeout: 8000 });
-  await c.getByText('₹550').first().waitFor();
-  await c.getByRole('link', { name: 'Pay ₹550' }).click();
+  await c.getByText('₹450').first().waitFor(); // 2 × 200 + 2 × 25
+  await c.getByRole('link', { name: 'Pay ₹450' }).click();
   await c.getByRole('button', { name: 'Simulate failure' }).click();
   await c.getByText('Payment failed').waitFor({ timeout: 8000 });
   await c.getByRole('button', { name: 'Try again' }).click();
@@ -372,27 +380,37 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
 });
 
 await section('Customer search filters, profile, daily booking, accept, full flow at daily rate', async () => {
+  await c.goto(B + '/c');
+  await c.getByText('Workers looking for work near you').waitFor();
+  await c.locator('a[href^="/c/workers/"]').filter({ hasText: 'Ramesh Yadav' }).waitFor();
   await c.goto(B + '/c/workers');
   await c.getByText('Ramesh Yadav').waitFor();
-  const before = await c.getByRole('link', { name: /per day/ }).count();
+  const before = await c.getByRole('link', { name: /per tonne/ }).count();
   await c.getByRole('button', { name: 'Filters' }).click();
   await c.getByRole('button', { name: '4.7+ ★' }).count(); // presence check is not required
   await c.getByRole('button', { name: '4.5+ ★' }).click();
   await c.waitForTimeout(400);
-  const after = await c.getByRole('link', { name: /per day/ }).count();
+  const after = await c.getByRole('link', { name: /per tonne/ }).count();
   ok(after <= before && after > 0, `rating filter ${before}→${after}`);
   await c.getByRole('switch', { name: 'Available now' }).click();
   await c.getByRole('button', { name: 'Any' }).click();
   await c.getByRole('button', { name: 'Painter' }).click();
+  await c.getByText('No workers within 2.5 km').waitFor({ timeout: 5000 });
+  await c.getByRole('button', { name: 'Search within 5 km' }).click();
   await c.getByText('Dinesh Kumawat').waitFor({ timeout: 5000 });
   await c.getByRole('button', { name: 'Loading & Unloading' }).click();
   await c.getByRole('link', { name: /Ramesh Yadav/ }).click();
   await c.getByText('Very careful with the furniture').waitFor();
   await c.getByRole('link', { name: 'Book' }).click();
+  // Loading is priced per tonne: 4 t × ₹200 + ₹25 fee.
+  await c.getByRole('button', { name: 'Confirm Booking' }).click();
+  await c.getByText('Enter the weight in tonnes').waitFor();
+  await c.getByLabel(/Weight to load/).fill('4');
   await c.getByText('₹825').waitFor();
-  await c.getByLabel('More days').click();
+  await c.getByLabel(/Weight to load/).fill('8');
   await c.getByText('₹1,625').waitFor();
-  await c.getByLabel('Fewer days').click();
+  await c.getByLabel(/Weight to load/).fill('4');
+  await c.getByText('₹825').waitFor();
   await c.getByRole('button', { name: 'Confirm Booking' }).click();
   await c.getByText(/Waiting for Ramesh/).waitFor({ timeout: 8000 });
   await w.goto(B + '/w');
@@ -406,23 +424,32 @@ await section('Customer search filters, profile, daily booking, accept, full flo
   await w.getByLabel('Digit 1').fill(o);
   await w.getByRole('button', { name: 'Check In & Start Job' }).click();
   await w.getByText('Work in progress').waitFor({ timeout: 8000 });
+  ok(await w.getByRole('button', { name: /Request Extra Time/ }).count() === 0, 'no extra time on per-tonne jobs');
   await c.getByRole('button', { name: 'Show OTP' }).click();
   await c.waitForTimeout(300);
   await w.getByLabel('Digit 1').fill(await otpOf(c));
   await w.getByRole('button', { name: 'End Work' }).click();
-  await c.getByRole('link', { name: 'Pay ₹825' }).waitFor({ timeout: 8000 });
+  await c.getByRole('link', { name: 'Pay ₹825' }).click();
+  // Pay the worker directly in cash: the worker is credited what they collected, minus the fee.
+  await c.getByRole('button', { name: 'Cash' }).click();
+  await c.getByRole('button', { name: 'I paid ₹825 in cash' }).click();
+  await c.getByText('Payment successful').waitFor({ timeout: 8000 });
+  const led = (await db(c)).wallet_ledger.slice(-2).map((l) => `${l.reason}:${l.amount}`).join(',');
+  ok(led === 'direct_payment:825,platform_fee_due:-25', `cash ledger ${led}`);
 });
 
 await section('Direct booking expires after timeout', async () => {
   await c.goto(B + '/c/workers?');
-  await c.getByRole('link', { name: /Sohan Kumar/ }).click();
+  await c.getByRole('link', { name: /Mahesh Meena/ }).click();
   await c.getByRole('link', { name: 'Book' }).click();
+  await c.getByLabel(/Weight to load/).fill('2');
   await c.getByRole('button', { name: 'Confirm Booking' }).click();
-  await c.getByText(/Waiting for Sohan/).waitFor({ timeout: 8000 });
+  await c.getByText(/Waiting for Mahesh/).waitFor({ timeout: 8000 });
+  await c.getByText(/5 minutes to respond/).waitFor();
   await c.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v1'));
+    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v2'));
     d.bookings.filter((b) => b.status === 'requested').forEach((b) => { b.expires_at = new Date(Date.now() - 1000).toISOString(); });
-    localStorage.setItem('kamvale.mockdb.v1', JSON.stringify(d));
+    localStorage.setItem('kamvale.mockdb.v2', JSON.stringify(d));
   });
   await c.reload();
   await c.getByText('The worker did not respond in time').waitFor({ timeout: 8000 });
@@ -536,8 +563,7 @@ await section('Admin profile page', async () => {
 await section('Admin: categories add/edit/deactivate, settings change reflects in quotes', async () => {
   await a.goto(B + '/admin/categories');
   await a.getByRole('button', { name: 'Add category' }).click();
-  await a.getByLabel('Name (English)').fill('Carpenter');
-  await a.getByLabel('Name (Hindi)').fill('बढ़ई');
+  await a.getByLabel('Name', { exact: true }).fill('Carpenter');
   await a.getByLabel('Daily rate ₹').fill('1100');
   await a.getByLabel('Hourly rate ₹').fill('300');
   await a.getByRole('button', { name: 'Save', exact: true }).click();
@@ -549,7 +575,8 @@ await section('Admin: categories add/edit/deactivate, settings change reflects i
   await a.getByText('Saved').waitFor();
   await c.goto(B + '/c/post');
   await c.getByLabel('Job type').selectOption({ label: 'Loading & Unloading' });
-  await c.getByText('₹560').waitFor(); // 2 × 250 + 2 × 30
+  await c.getByLabel(/Weight to load/).fill('2.5');
+  await c.getByText('₹560').waitFor(); // 2.5 t × ₹200 split over 2 = 2 × 250, + 2 × 30
   ok(!(await c.getByLabel('Job type').innerText()).includes('Carpenter'), 'inactive category hidden');
 });
 
@@ -562,14 +589,13 @@ await section('Admin: reports CSV export', async () => {
   ok(fs.readFileSync(await d2.path(), 'utf8').includes('refunded'), 'payments csv');
 });
 
-await section('Logout, Hindi customer screens render, reset demo data', async () => {
+await section('Logout, no Hindi anywhere, reset demo data', async () => {
   await logout(a);
-  await c.goto(B + '/c/profile');
-  await c.getByRole('tab', { name: 'हिन्दी' }).click();
-  await c.goto(B + '/c');
-  await c.getByText('लोकप्रिय काम').waitFor();
-  await c.goto(B + '/c/profile');
-  await c.getByRole('tab', { name: 'English' }).click();
+  for (const [p, path] of [[c, '/c'], [c, '/c/workers'], [w, '/w'], [w, '/w/jobs'], [w, '/w/profile']]) {
+    await p.goto(B + path);
+    await p.waitForTimeout(1200);
+    ok(!/[\u0900-\u097F]/.test(await p.locator('body').innerText()), `no Hindi on ${path}`);
+  }
   await logout(w);
   await w.getByRole('button', { name: 'Reset demo data' }).click();
   const s = await db(w);

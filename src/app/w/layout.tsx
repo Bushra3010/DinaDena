@@ -8,6 +8,7 @@ import { LocationSharer } from '@/components/worker/LocationSharer';
 import { MobileShell } from '@/components/MobileShell';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { installAudioUnlock } from '@/lib/ringtone';
 import { useMyWorker } from '@/lib/worker';
 
 export default function WorkerLayout({ children }: { children: React.ReactNode }) {
@@ -40,6 +41,7 @@ function RegistrationGate({ children }: { children: React.ReactNode }) {
 
 function WorkerBackground() {
   const { profile } = useAuth();
+  useEffect(() => installAudioUnlock(), []);
   if (!profile) return null;
   return (
     <>

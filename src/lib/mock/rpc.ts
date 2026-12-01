@@ -1,6 +1,7 @@
 // TypeScript ports of the Postgres functions in supabase/migrations/0001_schema.sql,
 // so the mock backend enforces the same rules (pricing, slots, OTP, payment, reviews).
 
+import { labourFor } from '../demo-data';
 import { distanceKm } from '../geo';
 import { commit, nowIso, table, uuid, type Row } from './store';
 
@@ -46,6 +47,12 @@ function labourAmount(catId: string, workerId: string | null, minutes: number) {
   return Math.ceil((c.hourly_rate * minutes) / 60);
 }
 
+// job_labour(): per-tonne trades split the tonnage price between workers.
+function jobLabour(catId: string, workerId: string | null, minutes: number, tonnes: number | null | undefined, workers: number) {
+  const c = category(catId) ?? fail('unknown category');
+  return labourFor(c as Parameters<typeof labourFor>[0], minutes, tonnes ?? null, workers, worker(workerId ?? '')?.daily_rate);
+}
+
 function card(w: Row, lat: number, lng: number, catId?: string) {
   const p = profile(w.user_id)!;
   const pr = workerPrivate(w.user_id);
@@ -55,6 +62,7 @@ function card(w: Row, lat: number, lng: number, catId?: string) {
     experience_years: w.experience_years, home_area: w.home_area, available: w.available, rating_avg: w.rating_avg,
     rating_count: w.rating_count, jobs_completed: w.jobs_completed, daily_rate: w.daily_rate ?? c?.daily_rate ?? 0,
     distance_km: pr?.home_lat != null ? round1(distanceKm({ lat, lng }, { lat: pr.home_lat, lng: pr.home_lng })) : 999,
+    age: w.age ?? null,
   };
 }
 
@@ -87,9 +95,28 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       .filter((w) => w.verified && w.category_ids.includes(a.p_category) && (!a.p_available_only || w.available)
         && w.rating_avg >= (a.p_min_rating ?? 0))
       .map((w) => ({ ...card(w, a.p_lat, a.p_lng, a.p_category), daily_rate: w.daily_rate ?? c?.daily_rate }))
-      .filter((w) => w.distance_km <= (a.p_radius_km ?? 10) && (a.p_max_rate == null || w.daily_rate <= a.p_max_rate))
-      .sort((x, y) => x.distance_km - y.distance_km || y.rating_avg - x.rating_avg);
+      .filter((w) => w.distance_km <= (a.p_radius_km ?? 2.5) && (a.p_max_rate == null || w.daily_rate <= a.p_max_rate))
+      .sort((x, y) => Number(y.available) - Number(x.available) || x.distance_km - y.distance_km || y.rating_avg - x.rating_avg);
   },
+
+  available_workers_nearby: (a, uid) =>
+    table('worker_profiles')
+      .filter((w) => w.verified && w.available && w.user_id !== uid)
+      .map((w) => card(w, a.p_lat, a.p_lng))
+      .filter((w) => w.distance_km <= (a.p_radius_km ?? 2.5))
+      .sort((x, y) => x.distance_km - y.distance_km || y.rating_avg - x.rating_avg)
+      .slice(0, 20),
+
+  get_worker_payment_info: (a, uid) =>
+    table('bookings')
+      .filter((b) => b.job_id === a.p_job && b.customer_id === uid && b.status === 'completed')
+      .map((b) => {
+        const pr = workerPrivate(b.worker_id);
+        return {
+          booking_id: b.id, worker_id: b.worker_id, full_name: profile(b.worker_id)?.full_name ?? null,
+          upi_id: pr?.upi_id ?? null, upi_qr_url: pr?.upi_qr_url ?? null, accepts_cash: pr?.accepts_cash ?? true,
+        };
+      }),
 
   get_worker_card: (a) => {
     const w = worker(a.p_worker);
@@ -97,7 +124,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
   },
 
   price_quote: (a) => {
-    const rate = labourAmount(a.p_category, a.p_worker ?? null, a.p_minutes);
+    const rate = jobLabour(a.p_category, a.p_worker ?? null, a.p_minutes, a.p_tonnes, a.p_workers);
     const fee = settings().platform_fee_per_worker;
     return { rate_per_worker: rate, platform_fee: fee, labour_total: rate * a.p_workers, fee_total: fee * a.p_workers, total: (rate + fee) * a.p_workers };
   },
@@ -111,8 +138,9 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       code: nextCode(), customer_id: uid, category_id: a.p_category, job_type: 'quick', title: (a.p_title || '').trim() || c!.name_en,
       description: a.p_description, address: a.p_address, area: a.p_area, lat: a.p_lat, lng: a.p_lng,
       start_at: a.p_start_at ?? nowIso(), duration_minutes: a.p_duration_minutes, workers_needed: a.p_workers,
-      rate_per_worker: labourAmount(a.p_category, null, a.p_duration_minutes), platform_fee: s.platform_fee_per_worker,
-      photo_url: a.p_photo_url ?? null, status: 'open',
+      rate_per_worker: jobLabour(a.p_category, null, a.p_duration_minutes, a.p_weight_tonnes, a.p_workers),
+      platform_fee: s.platform_fee_per_worker, photo_url: a.p_photo_url ?? null, status: 'open',
+      weight_tonnes: c!.price_unit === 'tonne' ? a.p_weight_tonnes : null,
     });
     for (const w of table('worker_profiles')) {
       const pr = workerPrivate(w.user_id);
@@ -131,13 +159,15 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     if (!c?.active) fail('unknown category');
     const w = worker(a.p_worker);
     if (!w?.verified || !w.category_ids.includes(a.p_category)) fail('worker not available for this category');
+    if (!w!.available) fail('worker is offline right now');
     const s = settings();
-    const amount = labourAmount(a.p_category, a.p_worker, a.p_duration_minutes);
+    const amount = jobLabour(a.p_category, a.p_worker, a.p_duration_minutes, a.p_weight_tonnes, 1);
     const job = insert('jobs', {
       code: nextCode(), customer_id: uid, category_id: a.p_category,
       job_type: 'daily', title: c!.name_en, description: a.p_description, address: a.p_address, area: a.p_area, lat: a.p_lat,
       lng: a.p_lng, start_at: a.p_start_at ?? nowIso(), duration_minutes: a.p_duration_minutes, workers_needed: 1,
       rate_per_worker: amount, platform_fee: s.platform_fee_per_worker, photo_url: null, status: 'booked',
+      weight_tonnes: c!.price_unit === 'tonne' ? a.p_weight_tonnes : null,
     });
     const b = insert('bookings', {
       job_id: job.id, customer_id: uid, worker_id: a.p_worker, status: 'requested', amount, platform_fee: s.platform_fee_per_worker,
@@ -189,9 +219,12 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
   },
 
   mock_pay_job: (a, uid) => {
+    const method: string = a.p_method ?? 'upi';
+    if (!['upi', 'worker_upi', 'cash'].includes(method)) fail('unknown payment method');
+    const direct = method !== 'upi';
     const j = jobById(a.p_job);
     if (!j || j.customer_id !== uid) fail('not your job');
-    const ref = 'pay_mock_' + uuid().replace(/-/g, '').slice(0, 14);
+    const ref = (direct ? `${method}_` : 'pay_mock_') + uuid().replace(/-/g, '').slice(0, 14);
     const order = 'order_mock_' + uuid().replace(/-/g, '').slice(0, 14);
     const due = table('bookings').filter((b) => b.job_id === a.p_job && b.status === 'completed' && !b.paid_at);
     if (!due.length) fail('nothing to pay');
@@ -199,22 +232,29 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     for (const b of due) {
       total += b.amount + b.platform_fee;
       insert('payments', {
-        job_id: j!.id, booking_id: b.id, customer_id: uid, gateway: 'mock', gateway_order_id: order,
-        gateway_payment_id: a.p_success ? ref : null, method: 'upi', amount: b.amount + b.platform_fee,
+        job_id: j!.id, booking_id: b.id, customer_id: uid, gateway: direct ? 'direct' : 'mock', gateway_order_id: order,
+        gateway_payment_id: a.p_success ? ref : null, method, amount: b.amount + b.platform_fee,
         status: a.p_success ? 'success' : 'failed',
       });
       if (a.p_success) {
         b.paid_at = nowIso();
         touch('bookings', b);
-        insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount, reason: 'job_payment', booking_id: b.id });
-        notify(b.worker_id, 'Payment received', `₹${b.amount} · ${j!.code}`, '/w/earnings');
+        if (direct) {
+          insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount + b.platform_fee, reason: 'direct_payment', booking_id: b.id });
+          insert('wallet_ledger', { user_id: b.worker_id, amount: -b.platform_fee, reason: 'platform_fee_due', booking_id: b.id });
+          notify(b.worker_id, method === 'cash' ? 'Paid in cash' : 'Paid to your UPI',
+            `₹${b.amount + b.platform_fee} · ${j!.code} · fee due ₹${b.platform_fee}`, '/w/earnings');
+        } else {
+          insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount, reason: 'job_payment', booking_id: b.id });
+          notify(b.worker_id, 'Payment received', `₹${b.amount} · ${j!.code}`, '/w/earnings');
+        }
       }
     }
     if (a.p_success && !table('bookings').some((b) => b.job_id === j!.id && !['completed', 'rejected', 'expired', 'cancelled'].includes(b.status))) {
       j!.status = 'completed';
       touch('jobs', j!);
     }
-    return { success: !!a.p_success, amount: total, payment_ref: ref, order_id: order, paid_at: nowIso() };
+    return { success: !!a.p_success, amount: total, payment_ref: ref, order_id: order, paid_at: nowIso(), method };
   },
 
   submit_review: (a, uid) => {
@@ -243,7 +283,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
   nearby_open_jobs: (a, uid) => {
     const w = uid ? worker(uid) : undefined;
     const pr = uid ? workerPrivate(uid) : undefined;
-    if (!w?.verified || pr?.home_lat == null) return [];
+    if (!w?.verified || !w.available || pr?.home_lat == null) return [];
     return table('jobs')
       .filter((j) => j.status === 'open' && j.job_type === 'quick' && w.category_ids.includes(j.category_id) && j.customer_id !== uid
         && !table('bookings').some((b) => b.job_id === j.id && b.worker_id === uid))
@@ -253,12 +293,13 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
         customer_name: profile(j.customer_id)?.full_name ?? null,
         distance_km: round1(distanceKm({ lat: pr.home_lat, lng: pr.home_lng }, j as { lat: number; lng: number })),
       }))
-      .filter((j) => j.distance_km <= (a.p_radius_km ?? 10))
+      .filter((j) => j.distance_km <= (a.p_radius_km ?? 2.5))
       .sort((x, y) => x.distance_km - y.distance_km);
   },
 
   accept_job: (a, uid) => {
     if (!isVerifiedWorker(uid)) fail('worker not verified');
+    if (!worker(uid!)!.available) fail('turn on "Available for work" to take jobs');
     const j = jobById(a.p_job);
     if (!j || j.status !== 'open') fail('job is no longer open');
     if (j!.customer_id === uid) fail('cannot accept your own job');
@@ -334,7 +375,8 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       insert('attendance_logs', { booking_id: b!.id, kind: 'out', at: nowIso(), lat: a.p_lat ?? null, lng: a.p_lng ?? null });
       const worked = Math.ceil((Date.now() - new Date(b!.check_in_at).getTime()) / 60_000);
       const billed = Math.max(j.duration_minutes, Math.min(worked, j.duration_minutes + b!.extra_minutes_approved));
-      const amount = labourAmount(j.category_id, j.job_type === 'daily' ? b!.worker_id : null, billed);
+      // Per-tonne jobs keep their agreed price; the rest bill time.
+      const amount = j.weight_tonnes != null ? b!.amount : labourAmount(j.category_id, j.job_type === 'daily' ? b!.worker_id : null, billed);
       Object.assign(b!, { status: 'completed', check_out_at: nowIso(), amount, extra_minutes_requested: 0 });
       const w = worker(b!.worker_id);
       if (w) {
@@ -359,6 +401,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     const b = bookingById(a.p_booking);
     if (!b || b.worker_id !== uid) fail('not your booking');
     if (b!.status !== 'in_progress') fail('work not in progress');
+    if (jobById(b!.job_id)?.weight_tonnes != null) fail('this job is priced by weight, not time');
     b!.extra_minutes_requested = a.p_minutes;
     touch('bookings', b!);
     notify(b!.customer_id, 'Extra time requested', `+${a.p_minutes} min`, `/c/jobs/${b!.job_id}`);

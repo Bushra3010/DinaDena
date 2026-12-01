@@ -1,16 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { ChevronRight, CircleCheck, Clock, HardHat, IndianRupee, Shield, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronRight, Clock, HardHat, IndianRupee, Shield, ShieldCheck, UserRound } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { cx } from '@/components/ui';
-import { useI18n, type TKey } from '@/lib/i18n';
-import type { Lang } from '@/lib/types';
-
-const LANGS: { value: Lang; label: string; native: string }[] = [
-  { value: 'en', label: 'English', native: 'Hello' },
-  { value: 'hi', label: 'हिन्दी', native: 'नमस्ते' },
-];
+import { markWelcomeSeen, useI18n, type TKey } from '@/lib/i18n';
 
 const ROLES: { value: string; icon: typeof UserRound; title: TKey; sub: TKey }[] = [
   { value: 'customer', icon: UserRound, title: 'role_tab_customer', sub: 'role_customer_sub' },
@@ -19,7 +12,7 @@ const ROLES: { value: string; icon: typeof UserRound; title: TKey; sub: TKey }[]
 ];
 
 export default function Welcome() {
-  const { lang, setLang, t } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
 
   const perks = [
@@ -46,23 +39,11 @@ export default function Welcome() {
           </div>
         </div>
 
-        <h2 className="mb-3 mt-8 font-bold">{t('choose_language')}</h2>
-        <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('choose_language')}>
-          {LANGS.map((l) => (
-            <button key={l.value} type="button" role="radio" aria-checked={lang === l.value} onClick={() => setLang(l.value)}
-              className={cx('relative rounded-2xl border-2 p-4 text-left transition-colors',
-                lang === l.value ? 'border-brand-500 bg-brand-50' : 'border-line bg-white')}>
-              {lang === l.value && <CircleCheck className="absolute right-3 top-3 size-5 text-brand-500" />}
-              <div className="text-lg font-bold">{l.label}</div>
-              <div className="text-sm text-muted">{l.native}</div>
-            </button>
-          ))}
-        </div>
       </div>
       <h2 className="mb-3 mt-8 font-bold">{t('continue_as')}</h2>
       <div className="space-y-2.5">
         {ROLES.map((r) => (
-          <button key={r.value} type="button" onClick={() => { setLang(lang); router.push(`/login/${r.value}`); }}
+          <button key={r.value} type="button" onClick={() => { markWelcomeSeen(); router.push(`/login/${r.value}`); }}
             className="flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 border-line bg-white px-4 text-left transition-colors hover:border-brand-400 hover:bg-brand-50">
             <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><r.icon className="size-5" /></span>
             <span className="flex-1">

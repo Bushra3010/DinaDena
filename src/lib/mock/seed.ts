@@ -1,6 +1,6 @@
 // Builds the same demo data as scripts/seed.ts, for the in-browser mock backend.
 
-import { admin, categories as CATS, customers, workers, type Person } from '../demo-data';
+import { admin, categories as CATS, customers, labourFor, workers, type Person } from '../demo-data';
 import { uuid, type Row, type Tables } from './store';
 
 const FEE = 25;
@@ -15,7 +15,7 @@ export function buildSeed(): Tables {
   };
   const stamp = (r: Row, at = ago(400)): Row => ({ created_at: at, updated_at: at, ...r });
 
-  t.app_settings!.push(stamp({ id: 1, platform_fee_per_worker: FEE, request_timeout_minutes: 10, search_radius_km: 10 }));
+  t.app_settings!.push(stamp({ id: 1, platform_fee_per_worker: FEE, request_timeout_minutes: 5, search_radius_km: 2.5 }));
   for (const c of CATS) t.categories!.push(stamp({ id: uuid(), active: true, ...c }));
   const cat = (slug: string) => t.categories!.find((c) => c.slug === slug)!;
 
@@ -23,7 +23,7 @@ export function buildSeed(): Tables {
     const uid = uuid();
     t.users!.push({ id: uid, phone: p.phone });
     t.profiles!.push(stamp({
-      id: uid, role: p.role, full_name: p.name, phone: p.phone, language: p.lang ?? 'en', avatar_url: null,
+      id: uid, role: p.role, full_name: p.name, phone: p.phone, language: 'en', avatar_url: null,
       city: 'Jaipur', onboarded: true,
     }, at));
     return uid;
@@ -37,13 +37,14 @@ export function buildSeed(): Tables {
     const uid = person(x, at);
     wk[x.name] = uid;
     t.worker_profiles!.push(stamp({
-      user_id: uid, category_ids: x.cats.map((s) => cat(s).id), bio: x.bio, experience_years: x.exp, home_area: x.area,
+      user_id: uid, category_ids: x.cats.map((s) => cat(s).id), bio: x.bio, experience_years: x.exp, age: x.age, home_area: x.area,
       status: x.status, verified: x.status === 'approved', available: x.available, daily_rate: null,
       rating_avg: x.rating, rating_count: x.count, jobs_completed: x.jobs, rejection_reason: null,
     }, at));
     t.worker_private!.push(stamp({
       user_id: uid, home_lat: x.lat, home_lng: x.lng, id_doc_type: 'Aadhaar Card', id_doc_path: `seed/${uid}.svg`,
       bank_name: 'State Bank of India', bank_account_last4: String(1000 + i * 37).slice(-4), upi_id: x.upi,
+      upi_qr_url: null, accepts_cash: true,
     }, at));
   });
 
@@ -51,14 +52,16 @@ export function buildSeed(): Tables {
   const job = (j: {
     customer: string; slug: string; type: 'quick' | 'daily'; title: string; description: string; address: string;
     area: string; lat: number; lng: number; start: string; minutes: number; workers: number; status: string; created: string;
+    tonnes?: number;
   }) => {
     const c = cat(j.slug);
-    const rate = j.minutes >= 480 ? c.daily_rate * Math.ceil(j.minutes / 480) : Math.ceil((c.hourly_rate * j.minutes) / 60);
+    const tonnes = c.price_unit === 'tonne' ? j.tonnes ?? 1 : null;
+    const rate = labourFor(c as Parameters<typeof labourFor>[0], j.minutes, tonnes, j.workers);
     const row = stamp({
       id: uuid(), code: `QK${++code}`, customer_id: cust[j.customer], category_id: c.id, job_type: j.type,
       title: j.title, description: j.description, address: j.address, area: j.area, lat: j.lat, lng: j.lng,
       start_at: j.start, duration_minutes: j.minutes, workers_needed: j.workers, rate_per_worker: rate,
-      platform_fee: FEE, photo_url: null, status: j.status,
+      platform_fee: FEE, photo_url: null, weight_tonnes: tonnes, status: j.status,
     }, j.created);
     t.jobs!.push(row);
     return row;
@@ -93,7 +96,7 @@ export function buildSeed(): Tables {
 
   const j1 = job({ customer: 'Amit Sharma', slug: 'loading', type: 'quick', title: 'Unload goods from vehicle',
     description: 'Need 2 workers to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
-    area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: ago(72), minutes: 60, workers: 2, status: 'completed', created: ago(72.2) });
+    area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: ago(72), minutes: 60, workers: 2, tonnes: 4, status: 'completed', created: ago(72.2) });
   const b1 = booking({ job: j1, worker: 'Ramesh Yadav', status: 'completed', at: 72, paid: true });
   const b2 = booking({ job: j1, worker: 'Sohan Kumar', status: 'completed', at: 72, paid: true });
   review(b1, cust['Amit Sharma']!, wk['Ramesh Yadav']!, 5, 'Very careful with the furniture, on time.');
@@ -126,7 +129,7 @@ export function buildSeed(): Tables {
   booking({ job: j5, worker: 'Sunita Devi', status: 'accepted', at: 0.2 });
 
   job({ customer: 'Rohit Gupta', slug: 'loading', type: 'quick', title: 'Load furniture into tempo', description: 'Shifting house, 3rd floor, no lift',
-    address: 'Near Sodala Circle, Jaipur', area: 'Sodala', lat: 26.901, lng: 75.775, start: ago(-1), minutes: 120, workers: 3,
+    address: 'Near Sodala Circle, Jaipur', area: 'Sodala', lat: 26.901, lng: 75.775, start: ago(-1), minutes: 120, workers: 3, tonnes: 3,
     status: 'open', created: ago(0.1) });
 
   job({ customer: 'Amit Sharma', slug: 'electrician', type: 'quick', title: 'Install ceiling fan', description: '',

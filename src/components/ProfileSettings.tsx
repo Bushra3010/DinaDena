@@ -2,17 +2,17 @@
 
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Languages, LogOut, Phone } from 'lucide-react';
+import { Camera, LogOut, Phone } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { formatPhone } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { publicUrl, uploadFile } from '@/lib/supabase';
-import type { Lang } from '@/lib/types';
-import { Alert, Avatar, Button, Card, Field, Input, Segmented, TopBar } from './ui';
+import { PrivacyCard } from './PrivacyCard';
+import { Alert, Avatar, Button, Card, Field, Input, TopBar } from './ui';
 
 export function ProfileSettings({ children }: { children?: ReactNode }) {
   const { profile, updateProfile, signOut } = useAuth();
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const [name, setName] = useState(profile?.full_name ?? '');
   const [busy, setBusy] = useState(false);
@@ -31,10 +31,6 @@ export function ProfileSettings({ children }: { children?: ReactNode }) {
     }
   };
 
-  const changeLang = (l: Lang) => {
-    setLang(l);
-    updateProfile({ language: l }).catch(() => undefined);
-  };
 
   return (
     <>
@@ -62,12 +58,9 @@ export function ProfileSettings({ children }: { children?: ReactNode }) {
           {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
         </Card>
 
-        <Card className="p-4">
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Languages className="size-4" />{t('language')}</p>
-          <Segmented value={lang} onChange={changeLang} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिन्दी' }]} />
-        </Card>
-
         {children}
+
+        <PrivacyCard role={profile?.role === 'worker' ? 'worker' : 'customer'} />
 
         <Button variant="danger" full icon={<LogOut className="size-4" />} onClick={async () => { await signOut(); router.replace(`/login/${profile?.role ?? 'customer'}`); }}>
           {t('logout')}

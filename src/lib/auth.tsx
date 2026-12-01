@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useRouter } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { readStoredLang, storeLang } from './i18n';
 import { loginPath } from './roles';
 import type { Profile, Role } from './types';
 
@@ -32,7 +31,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
     const p = (data as Profile | null) ?? null;
     setProfile(p);
-    if (p?.onboarded && p.language !== readStoredLang()) storeLang(p.language);
     return p;
   }, []);
 

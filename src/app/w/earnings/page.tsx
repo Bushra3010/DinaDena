@@ -16,7 +16,7 @@ const PAGE = 20;
 
 export default function Earnings() {
   const { profile } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const categories = useCategories();
   const [pages, setPages] = useState(1);
 
@@ -71,7 +71,10 @@ export default function Earnings() {
                     <CategoryIcon icon={cat?.icon} boxed className="size-11" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{job?.title ?? l.reason}</p>
-                      <p className="truncate text-xs text-muted">{job?.area} · {dateOnly(l.created_at, lang)}</p>
+                      <p className="truncate text-xs text-muted">
+                        {l.reason === 'direct_payment' ? `${t('ledger_direct_payment')} · ` : l.reason === 'platform_fee_due' ? `${t('ledger_platform_fee_due')} · ` : ''}
+                        {job?.area} · {dateOnly(l.created_at)}
+                      </p>
                     </div>
                     <div className="text-right">
                       <p className={l.amount < 0 ? 'font-bold text-red-600' : 'font-bold'}>{rupees(l.amount)}</p>

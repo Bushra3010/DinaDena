@@ -4,22 +4,22 @@ import Link from 'next/link';
 import { Bell, ChevronRight, MapPin, Search, Users, Zap } from 'lucide-react';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Logo } from '@/components/Logo';
-import { Card, SectionTitle, Select, StatusPill } from '@/components/ui';
+import { Avatar, Card, SectionTitle, Select, StatusPill } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { dateTime, rupees } from '@/lib/format';
+import { dateTime, km, rupees } from '@/lib/format';
 import { AREAS } from '@/lib/geo';
-import { useCategories, useLoad, useRealtime } from '@/lib/hooks';
+import { useCategories, useLoad, useRealtime, useSettings } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { useMyPlace } from '@/lib/location';
-import { supabase } from '@/lib/supabase';
-import type { Job } from '@/lib/types';
+import { rpc, supabase } from '@/lib/supabase';
+import type { Job, WorkerCard } from '@/lib/types';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useUnreadCount } from '@/components/MobileShell';
 
 export default function CustomerHome() {
   const { profile } = useAuth();
-  const { t, lang, catName, status } = useI18n();
+  const { t, catName, status } = useI18n();
   const categories = useCategories();
   const { place, setPlace } = useMyPlace();
   const router = useRouter();
@@ -33,13 +33,21 @@ export default function CustomerHome() {
   }, [profile?.id]);
   useRealtime('jobs', `customer_id=eq.${profile!.id}`, reload);
 
+  // Verified workers who are online right now near the customer ("looking for work").
+  const settings = useSettings();
+  const radius = settings?.search_radius_km ?? 2.5;
+  const { data: online, reload: reloadOnline } = useLoad(
+    () => rpc<WorkerCard[]>('available_workers_nearby', { p_lat: place.lat, p_lng: place.lng, p_radius_km: radius }),
+    [place.lat, place.lng, radius]);
+  useRealtime('worker_profiles', null, reloadOnline);
+
   const active = recent?.find((j) => ['open', 'booked', 'in_progress'].includes(j.status));
   const firstName = profile?.full_name?.split(' ')[0] ?? '';
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const term = q.trim().toLowerCase();
-    const match = categories.find((c) => c.name_en.toLowerCase().includes(term) || c.name_hi.includes(term) || c.slug.includes(term));
+    const match = categories.find((c) => c.name_en.toLowerCase().includes(term) || c.slug.includes(term));
     router.push(match ? `/c/workers?category=${match.id}` : '/c/workers');
   };
 
@@ -65,7 +73,7 @@ export default function CustomerHome() {
             {AREAS.map((a) => <option key={a.name} value={a.name}>{a.name}, Jaipur</option>)}
           </Select>
         </div>
-        <div className="customer-greeting mt-3"><p className="text-[28px] font-bold tracking-tight">{t('hello', { name: firstName })}</p><p className="mt-1 text-sm text-muted">{lang === 'hi' ? 'स्थानीय काम। अपने लोग। बेहतर दिन।' : 'Local help. Real people. Better days.'}</p></div>
+        <div className="customer-greeting mt-3"><p className="text-[28px] font-bold tracking-tight">{t('hello', { name: firstName })}</p><p className="mt-1 text-sm text-muted">{'Local help. Real people. Better days.'}</p></div>
         <form onSubmit={onSearch} className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-brand-50/50 px-3">
           <Search className="size-4.5 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search_placeholder')} aria-label={t('search')}
@@ -113,6 +121,34 @@ export default function CustomerHome() {
         </Link>
 
         <section>
+          <SectionTitle action={<span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700"><span className="size-2 animate-pulse rounded-full bg-emerald-500" />{t('n_online', { n: online?.length ?? 0 })}</span>}>
+            {t('workers_looking_for_work')}
+          </SectionTitle>
+          {!online?.length ? (
+            <Card className="p-4 text-center text-sm text-muted">{t('no_workers_online', { km: radius })}</Card>
+          ) : (
+            <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+              {online.map((w) => {
+                const trade = categories.find((c) => c.id === w.category_ids[0]);
+                return (
+                  <Link key={w.user_id} href={`/c/workers/${w.user_id}?category=${w.category_ids[0]}`} className="w-32 shrink-0 snap-start">
+                    <Card className="flex h-full flex-col items-center p-3 text-center">
+                      <span className="relative">
+                        <Avatar name={w.full_name} url={w.avatar_url} size={56} />
+                        <span className="absolute bottom-0.5 right-0.5 size-3.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      </span>
+                      <p className="mt-2 w-full truncate text-sm font-bold">{w.full_name}</p>
+                      <p className="w-full truncate text-xs text-muted">{catName(trade)}</p>
+                      <p className="mt-0.5 text-xs text-muted">★ {Number(w.rating_avg).toFixed(1)} · {km(w.distance_km)}</p>
+                    </Card>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section>
           <SectionTitle>{t('popular_categories')}</SectionTitle>
           <div className="grid grid-cols-4 gap-2.5">
             {categories.map((c) => (
@@ -142,7 +178,7 @@ export default function CustomerHome() {
                         <StatusPill status={j.status} />
                       </div>
                       <p className="mt-2 truncate text-sm font-bold">{j.title}</p>
-                      <p className="truncate text-xs text-muted">{catName(cat)} · {dateTime(j.start_at, lang)}</p>
+                      <p className="truncate text-xs text-muted">{catName(cat)} · {dateTime(j.start_at)}</p>
                       <p className="mt-1 text-sm font-semibold">{rupees((j.rate_per_worker + j.platform_fee) * j.workers_needed)}</p>
                     </Card>
                   </Link>
