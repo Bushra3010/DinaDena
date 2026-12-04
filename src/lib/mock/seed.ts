@@ -99,7 +99,7 @@ export function buildSeed(): Tables {
     t.reviews!.push(stamp({ id: uuid(), booking_id: b.id, from_user: from, to_user: to, rating, comment }, b.check_out_at ?? b.created_at));
 
   const j1 = job({ customer: 'Amit Sharma', slug: 'loading', type: 'quick', title: 'Unload goods from vehicle',
-    description: 'Need 2 workers to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
+    description: 'Need 2 partners to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
     area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: ago(72), minutes: 60, workers: 2, tonnes: 4, status: 'completed', created: ago(72.2) });
   const b1 = booking({ job: j1, worker: 'Ramesh Yadav', status: 'completed', at: 72, paid: true });
   const b2 = booking({ job: j1, worker: 'Sohan Kumar', status: 'completed', at: 72, paid: true });

@@ -10,8 +10,8 @@ export function PrivacyCard({ role }: { role: 'worker' | 'customer' }) {
   const rows = [
     { icon: Phone, text: t('privacy_phone') },
     { icon: MapPin, text: role === 'worker' ? t('privacy_location_worker') : t('privacy_location_customer') },
-    ...(role === 'worker' ? [{ icon: IdCard, text: t('privacy_documents') }] : []),
-    { icon: EyeOff, text: t('privacy_offline') },
+    // Documents and going offline are partner matters; customers only see what applies to them.
+    ...(role === 'worker' ? [{ icon: IdCard, text: t('privacy_documents') }, { icon: EyeOff, text: t('privacy_offline') }] : []),
   ];
   return (
     <Card className="p-4">

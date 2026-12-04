@@ -135,7 +135,7 @@ async function main() {
 
   // 1. Completed and paid quick job, 2 workers, reviewed.
   const j1 = await job({ customer: 'Amit Sharma', slug: 'loading', type: 'quick', title: 'Unload goods from vehicle',
-    description: 'Need 2 workers to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
+    description: 'Need 2 partners to unload household items from a truck', address: 'Plot 14, Transport Nagar, Jaipur',
     area: 'Transport Nagar', lat: 26.8984, lng: 75.8382, start: hoursAgo(72), minutes: 60, workers: 2, tonnes: 4,
     status: 'completed', created: hoursAgo(72.2) });
   const b1 = await booking({ jobId: j1.id, customer: 'Amit Sharma', worker: 'Ramesh Yadav', status: 'completed', amount: j1.rate_per_worker, at: 72, paid: true });
