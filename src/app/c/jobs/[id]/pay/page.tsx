@@ -9,7 +9,7 @@ import { dateOnly, rupees, timeOnly } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { rpc, supabase } from '@/lib/supabase';
-import type { Booking, Job, PaymentMethod, WorkerPaymentInfo } from '@/lib/types';
+import type { Booking, CancellationStatus, Job, PaymentMethod, WorkerPaymentInfo } from '@/lib/types';
 
 type Result = { success: boolean; amount: number; payment_ref: string; order_id: string; paid_at: string; method: PaymentMethod };
 
@@ -30,19 +30,25 @@ export default function PayPage() {
       supabase.from('jobs').select('*').eq('id', id).single(),
       supabase.from('bookings').select('*').eq('job_id', id).eq('status', 'completed').is('paid_at', null),
     ]);
-    const info = await rpc<WorkerPaymentInfo[]>('get_worker_payment_info', { p_job: id }).catch(() => []);
-    return { job: job as Job, bookings: (bookings ?? []) as Booking[], info };
+    const [info, status] = await Promise.all([
+      rpc<WorkerPaymentInfo[]>('get_worker_payment_info', { p_job: id }).catch(() => []),
+      rpc<CancellationStatus>('my_cancellation_status').catch(() => null),
+    ]);
+    return { job: job as Job, bookings: (bookings ?? []) as Booking[], info, dues: status?.dues ?? 0 };
   }, [id]);
 
   if (loading || !data) return <PageLoader />;
-  const due = data.bookings.reduce((s, b) => s + b.amount + b.platform_fee, 0);
+  // Unpaid cancellation charges are collected with this payment, on the first partner's share.
+  const dues = data.bookings.length ? data.dues : 0;
+  const firstId = [...data.bookings].sort((x, y) => (x.created_at < y.created_at ? -1 : 1))[0]?.id;
+  const due = data.bookings.reduce((s, b) => s + b.amount + b.platform_fee, 0) + dues;
   const unpaidIds = data.bookings.map((b) => b.id);
   const payees = data.info.filter((i) => unpaidIds.includes(i.booking_id));
   const canWorkerUpi = payees.length > 0 && payees.every((p) => p.upi_qr_url || p.upi_id);
   const canCash = payees.length > 0 && payees.every((p) => p.accepts_cash);
   const owed = (bookingId: string) => {
     const b = data.bookings.find((x) => x.id === bookingId);
-    return b ? b.amount + b.platform_fee : 0;
+    return b ? b.amount + b.platform_fee + (b.id === firstId ? dues : 0) : 0;
   };
 
   async function pay(success: boolean) {
@@ -100,6 +106,7 @@ export default function PayPage() {
           </div>
           <p className="text-2xl font-black">{rupees(due)}</p>
         </Card>
+        {dues > 0 && <Alert tone="amber">{t('dues_included', { amount: rupees(dues) })}</Alert>}
 
         {due === 0 ? <Alert tone="green">{t('paid')}</Alert> : (
           <>

@@ -9,6 +9,7 @@ import { Alert, Button, Card, Chip, Field, Input, KeyValue, Select, Textarea, To
 import { useAuth } from '@/lib/auth';
 import { duration, rupees } from '@/lib/format';
 import { useCategories, useLoad } from '@/lib/hooks';
+import { useFees } from '@/lib/fees';
 import { useI18n } from '@/lib/i18n';
 import { useMyPlace, type Place } from '@/lib/location';
 import { publicUrl, rpc, supabase, uploadFile } from '@/lib/supabase';
@@ -22,6 +23,7 @@ export default function PostJobPage() {
 
 function PostJob() {
   const { t, catName } = useI18n();
+  const { feePct } = useFees();
   const { profile } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
@@ -172,7 +174,7 @@ function PostJob() {
           <Card className="bg-brand-50/60 p-4">
             {byWeight && tonnes && <KeyValue k={`${t('tonnes', { n: tonnes })} × ${rupees(cat?.tonne_rate ?? 0)}`} v={rupees((cat?.tonne_rate ?? 0) * tonnes)} />}
             <KeyValue k={`${t('labour_amount')} (${workers} × ${rupees(quote.rate_per_worker)})`} v={rupees(quote.labour_total)} />
-            <KeyValue k={t('platform_fee')} v={rupees(quote.fee_total)} />
+            <KeyValue k={t('service_fee', { n: feePct })} v={rupees(quote.fee_total)} />
             <div className="my-1.5 border-t border-brand-200" />
             <KeyValue strong k={t('total_amount')} v={rupees(quote.total)} />
           </Card>

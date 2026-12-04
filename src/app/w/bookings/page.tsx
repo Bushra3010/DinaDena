@@ -56,7 +56,7 @@ export default function WorkerBookings() {
                     <p className="truncate text-xs text-muted">{j?.area} · {j && dateTime(j.start_at)}</p>
                   </div>
                   <div className="space-y-1 text-right">
-                    <p className="text-sm font-bold">{rupees(b.amount)}</p>
+                    <p className="text-sm font-bold">{rupees(b.amount - (b.worker_commission ?? 0))}</p>
                     <StatusPill status={b.status} />
                   </div>
                 </Card>

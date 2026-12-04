@@ -37,6 +37,27 @@ const nextCode = () => 'QK' + (Math.max(100, ...table('jobs').map((j) => Number(
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const ACTIVE = ['accepted', 'on_the_way', 'in_progress', 'completed'];
 
+// Percentage fees, as customer_fee() / worker_commission() in the database.
+const customerFee = (amount: number) => Math.ceil((Math.max(amount, 0) * Number(settings().customer_fee_percent ?? 10)) / 100);
+const workerCommission = (amount: number) => Math.ceil((Math.max(amount, 0) * Number(settings().worker_commission_percent ?? 5)) / 100);
+const daysAgoIso = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
+
+function cancellationDues(customer: string) {
+  const sum = table('wallet_ledger').filter((l) => l.user_id === customer && ['cancellation_fee', 'cancellation_fee_paid'].includes(l.reason))
+    .reduce((a, l) => a + l.amount, 0);
+  return Math.max(0, -sum);
+}
+function recentCustomerCancels(customer: string) {
+  const since = daysAgoIso(settings().cancellation_window_days ?? 30);
+  return table('jobs').filter((j) => j.customer_id === customer && j.cancelled_by === 'customer' && j.updated_at > since).length;
+}
+function workerCancelStatus(uid: string) {
+  const lastDone = table('bookings').filter((b) => b.worker_id === uid && b.status === 'completed' && b.check_out_at)
+    .map((b) => b.check_out_at as string).sort().at(-1) ?? '';
+  const used = table('bookings').filter((b) => b.worker_id === uid && b.cancelled_by === 'worker' && b.cancelled_at > lastDone).length;
+  return { used, limit: settings().worker_cancel_limit ?? 2 };
+}
+
 function notify(user: string, title: string, body: string | null, link: string | null) {
   insert('notifications', { user_id: user, title, body, link, read: false, device_token: null });
 }
@@ -79,7 +100,7 @@ function expireStale() {
   for (const j of table('jobs')) {
     if (j.job_type === 'daily' && j.status === 'booked' &&
         !table('bookings').some((b) => b.job_id === j.id && !['rejected', 'expired', 'cancelled'].includes(b.status))) {
-      j.status = 'cancelled';
+      Object.assign(j, { status: 'cancelled', cancelled_by: 'system' });
       touch('jobs', j);
     }
   }
@@ -125,8 +146,11 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
 
   price_quote: (a) => {
     const rate = jobLabour(a.p_category, a.p_worker ?? null, a.p_minutes, a.p_tonnes, a.p_workers);
-    const fee = settings().platform_fee_per_worker;
-    return { rate_per_worker: rate, platform_fee: fee, labour_total: rate * a.p_workers, fee_total: fee * a.p_workers, total: (rate + fee) * a.p_workers };
+    const fee = customerFee(rate);
+    return {
+      rate_per_worker: rate, platform_fee: fee, labour_total: rate * a.p_workers, fee_total: fee * a.p_workers,
+      total: (rate + fee) * a.p_workers, worker_commission: workerCommission(rate),
+    };
   },
 
   create_quick_job: (a, uid) => {
@@ -139,7 +163,8 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       description: a.p_description, address: a.p_address, area: a.p_area, lat: a.p_lat, lng: a.p_lng,
       start_at: a.p_start_at ?? nowIso(), duration_minutes: a.p_duration_minutes, workers_needed: a.p_workers,
       rate_per_worker: jobLabour(a.p_category, null, a.p_duration_minutes, a.p_weight_tonnes, a.p_workers),
-      platform_fee: s.platform_fee_per_worker, photo_url: a.p_photo_url ?? null, status: 'open',
+      platform_fee: customerFee(jobLabour(a.p_category, null, a.p_duration_minutes, a.p_weight_tonnes, a.p_workers)),
+      photo_url: a.p_photo_url ?? null, status: 'open', cancelled_by: null,
       weight_tonnes: c!.price_unit === 'tonne' ? a.p_weight_tonnes : null,
     });
     for (const w of table('worker_profiles')) {
@@ -158,19 +183,20 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     const c = category(a.p_category);
     if (!c?.active) fail('unknown category');
     const w = worker(a.p_worker);
-    if (!w?.verified || !w.category_ids.includes(a.p_category)) fail('worker not available for this category');
-    if (!w!.available) fail('worker is offline right now');
+    if (!w?.verified || !w.category_ids.includes(a.p_category)) fail('partner not available for this category');
+    if (!w!.available) fail('partner is offline right now');
     const s = settings();
     const amount = jobLabour(a.p_category, a.p_worker, a.p_duration_minutes, a.p_weight_tonnes, 1);
     const job = insert('jobs', {
       code: nextCode(), customer_id: uid, category_id: a.p_category,
       job_type: 'daily', title: c!.name_en, description: a.p_description, address: a.p_address, area: a.p_area, lat: a.p_lat,
       lng: a.p_lng, start_at: a.p_start_at ?? nowIso(), duration_minutes: a.p_duration_minutes, workers_needed: 1,
-      rate_per_worker: amount, platform_fee: s.platform_fee_per_worker, photo_url: null, status: 'booked',
+      rate_per_worker: amount, platform_fee: customerFee(amount), photo_url: null, status: 'booked', cancelled_by: null,
       weight_tonnes: c!.price_unit === 'tonne' ? a.p_weight_tonnes : null,
     });
     const b = insert('bookings', {
-      job_id: job.id, customer_id: uid, worker_id: a.p_worker, status: 'requested', amount, platform_fee: s.platform_fee_per_worker,
+      job_id: job.id, customer_id: uid, worker_id: a.p_worker, status: 'requested', amount, platform_fee: customerFee(amount),
+      worker_commission: workerCommission(amount), cancelled_by: null,
       expires_at: new Date(Date.now() + s.request_timeout_minutes * 60_000).toISOString(), responded_at: null, on_the_way_at: null,
       check_in_at: null, check_out_at: null, paid_at: null, cancelled_at: null, extra_minutes_requested: 0, extra_minutes_approved: 0,
     });
@@ -181,16 +207,64 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
   cancel_job: (a, uid) => {
     const j = jobById(a.p_job);
     if (!j || j.customer_id !== uid) fail('not your job');
+    if (j!.status === 'cancelled') fail('job is already cancelled');
     const bs = table('bookings').filter((b) => b.job_id === a.p_job);
     if (bs.some((b) => ['on_the_way', 'in_progress', 'completed'].includes(b.status))) fail('job already started');
+    const s = settings();
+    let charge = 0;
+    if (recentCustomerCancels(uid!) >= (s.free_cancellations ?? 2) && (s.cancellation_fee ?? 0) > 0) {
+      charge = s.cancellation_fee;
+      insert('wallet_ledger', { user_id: uid, amount: -charge, reason: 'cancellation_fee', booking_id: null });
+    }
     for (const b of bs.filter((x) => ['requested', 'accepted'].includes(x.status))) {
-      Object.assign(b, { status: 'cancelled', cancelled_at: nowIso() });
+      Object.assign(b, { status: 'cancelled', cancelled_at: nowIso(), cancelled_by: 'customer' });
       touch('bookings', b);
       notify(b.worker_id, 'Job cancelled', 'The customer cancelled this job', `/w/bookings/${b.id}`);
     }
-    j!.status = 'cancelled';
+    Object.assign(j!, { status: 'cancelled', cancelled_by: 'customer' });
     touch('jobs', j!);
+    return { charge };
+  },
+
+  my_cancellation_status: (_a, uid) => {
+    const s = settings();
+    return {
+      free_left: Math.max(0, (s.free_cancellations ?? 2) - recentCustomerCancels(uid ?? '')),
+      fee: s.cancellation_fee ?? 50, window_days: s.cancellation_window_days ?? 30, dues: cancellationDues(uid ?? ''),
+    };
+  },
+
+  worker_cancel_status: (_a, uid) => workerCancelStatus(uid ?? ''),
+
+  worker_cancel_booking: (a, uid) => {
+    const b = bookingById(a.p_booking);
+    if (!b || b.worker_id !== uid) fail('not your booking');
+    if (!['accepted', 'on_the_way'].includes(b!.status)) fail('this job can no longer be cancelled');
+    const st = workerCancelStatus(uid!);
+    if (st.used >= st.limit) fail(`you have used your ${st.limit} cancellations: complete this job to cancel again`);
+    Object.assign(b!, { status: 'cancelled', cancelled_at: nowIso(), cancelled_by: 'worker' });
+    touch('bookings', b!);
+    const j = jobById(b!.job_id)!;
+    if (j.job_type === 'daily') {
+      Object.assign(j, { status: 'cancelled', cancelled_by: 'system' });
+      notify(b!.customer_id, 'Partner cancelled', 'Your partner cancelled. Please book another partner.', `/c/jobs/${j.id}`);
+    } else {
+      if (j.status === 'booked') j.status = 'open';
+      notify(b!.customer_id, 'Partner cancelled', 'We are finding another partner for your job.', `/c/jobs/${j.id}`);
+    }
+    touch('jobs', j);
     return null;
+  },
+
+  send_booking_message: (a, uid) => {
+    const b = bookingById(a.p_booking);
+    if (!b || (b.customer_id !== uid && b.worker_id !== uid)) fail('not your booking');
+    if (!['requested', 'accepted', 'on_the_way', 'in_progress'].includes(b!.status)) fail('chat is closed for this booking');
+    const body = String(a.p_body ?? '').trim();
+    if (!body) fail('message is empty');
+    if (body.length > 500) fail('message is too long');
+    if (/([0-9][ ().-]*){10}/.test(body)) fail('phone numbers cannot be shared in chat');
+    return insert('booking_messages', { booking_id: b!.id, sender_id: uid, body }).id;
   },
 
   issue_attendance_otp: (a, uid) => {
@@ -226,35 +300,42 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     if (!j || j.customer_id !== uid) fail('not your job');
     const ref = (direct ? `${method}_` : 'pay_mock_') + uuid().replace(/-/g, '').slice(0, 14);
     const order = 'order_mock_' + uuid().replace(/-/g, '').slice(0, 14);
-    const due = table('bookings').filter((b) => b.job_id === a.p_job && b.status === 'completed' && !b.paid_at);
+    const due = table('bookings').filter((b) => b.job_id === a.p_job && b.status === 'completed' && !b.paid_at)
+      .sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
     if (!due.length) fail('nothing to pay');
+    // Unpaid cancellation charges ride on the first booking's payment.
+    const dues = cancellationDues(uid!);
     let total = 0;
-    for (const b of due) {
-      total += b.amount + b.platform_fee;
+    for (const [i, b] of due.entries()) {
+      const extra = i === 0 ? dues : 0;
+      const commission = b.worker_commission ?? 0;
+      total += b.amount + b.platform_fee + extra;
       insert('payments', {
         job_id: j!.id, booking_id: b.id, customer_id: uid, gateway: direct ? 'direct' : 'mock', gateway_order_id: order,
-        gateway_payment_id: a.p_success ? ref : null, method, amount: b.amount + b.platform_fee,
+        gateway_payment_id: a.p_success ? ref : null, method, amount: b.amount + b.platform_fee + extra,
         status: a.p_success ? 'success' : 'failed',
       });
       if (a.p_success) {
         b.paid_at = nowIso();
         touch('bookings', b);
         if (direct) {
-          insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount + b.platform_fee, reason: 'direct_payment', booking_id: b.id });
-          insert('wallet_ledger', { user_id: b.worker_id, amount: -b.platform_fee, reason: 'platform_fee_due', booking_id: b.id });
+          insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount + b.platform_fee + extra, reason: 'direct_payment', booking_id: b.id });
+          insert('wallet_ledger', { user_id: b.worker_id, amount: -(b.platform_fee + commission + extra), reason: 'platform_fee_due', booking_id: b.id });
           notify(b.worker_id, method === 'cash' ? 'Paid in cash' : 'Paid to your UPI',
-            `₹${b.amount + b.platform_fee} · ${j!.code} · fee due ₹${b.platform_fee}`, '/w/earnings');
+            `₹${b.amount + b.platform_fee + extra} · ${j!.code} · due to Kamvale ₹${b.platform_fee + commission + extra}`, '/w/earnings');
         } else {
           insert('wallet_ledger', { user_id: b.worker_id, amount: b.amount, reason: 'job_payment', booking_id: b.id });
-          notify(b.worker_id, 'Payment received', `₹${b.amount} · ${j!.code}`, '/w/earnings');
+          insert('wallet_ledger', { user_id: b.worker_id, amount: -commission, reason: 'commission', booking_id: b.id });
+          notify(b.worker_id, 'Payment received', `₹${b.amount - commission} · ${j!.code}`, '/w/earnings');
         }
       }
     }
+    if (a.p_success && dues > 0) insert('wallet_ledger', { user_id: uid, amount: dues, reason: 'cancellation_fee_paid', booking_id: null });
     if (a.p_success && !table('bookings').some((b) => b.job_id === j!.id && !['completed', 'rejected', 'expired', 'cancelled'].includes(b.status))) {
       j!.status = 'completed';
       touch('jobs', j!);
     }
-    return { success: !!a.p_success, amount: total, payment_ref: ref, order_id: order, paid_at: nowIso(), method };
+    return { success: !!a.p_success, amount: total, payment_ref: ref, order_id: order, paid_at: nowIso(), method, cancellation_charges: dues };
   },
 
   submit_review: (a, uid) => {
@@ -274,11 +355,6 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     return null;
   },
 
-  get_contact_phone: (a, uid) => {
-    const b = bookingById(a.p_booking);
-    if (!b || (b.customer_id !== uid && b.worker_id !== uid) || !['accepted', 'on_the_way', 'in_progress'].includes(b.status)) return null;
-    return profile(b.customer_id === uid ? b.worker_id : b.customer_id)?.phone ?? null;
-  },
 
   nearby_open_jobs: (a, uid) => {
     const w = uid ? worker(uid) : undefined;
@@ -298,25 +374,25 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
   },
 
   accept_job: (a, uid) => {
-    if (!isVerifiedWorker(uid)) fail('worker not verified');
+    if (!isVerifiedWorker(uid)) fail('partner not verified');
     if (!worker(uid!)!.available) fail('turn on "Available for work" to take jobs');
     const j = jobById(a.p_job);
     if (!j || j.status !== 'open') fail('job is no longer open');
     if (j!.customer_id === uid) fail('cannot accept your own job');
     if (!worker(uid!)!.category_ids.includes(j!.category_id)) fail('job is not in your skills');
-    if (table('bookings').some((b) => b.job_id === j!.id && b.worker_id === uid)) fail('You already took this job');
+    if (table('bookings').some((b) => b.job_id === j!.id && b.worker_id === uid)) fail('you already took or cancelled this job');
     const filled = table('bookings').filter((b) => b.job_id === j!.id && ACTIVE.includes(b.status)).length;
     if (filled >= j!.workers_needed) fail('all slots are filled');
     const b = insert('bookings', {
       job_id: j!.id, customer_id: j!.customer_id, worker_id: uid, status: 'accepted', amount: j!.rate_per_worker,
-      platform_fee: j!.platform_fee, expires_at: null, responded_at: nowIso(), on_the_way_at: null, check_in_at: null,
+      platform_fee: j!.platform_fee, worker_commission: workerCommission(j!.rate_per_worker), cancelled_by: null, expires_at: null, responded_at: nowIso(), on_the_way_at: null, check_in_at: null,
       check_out_at: null, paid_at: null, cancelled_at: null, extra_minutes_requested: 0, extra_minutes_approved: 0,
     });
     if (filled + 1 >= j!.workers_needed) {
       j!.status = 'booked';
       touch('jobs', j!);
     }
-    notify(j!.customer_id, 'Worker accepted your job', `${filled + 1} of ${j!.workers_needed} workers confirmed`, `/c/jobs/${j!.id}`);
+    notify(j!.customer_id, 'Partner accepted your job', `${filled + 1} of ${j!.workers_needed} partners confirmed`, `/c/jobs/${j!.id}`);
     return b.id;
   },
 
@@ -330,7 +406,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     if (!a.p_accept) {
       const j = jobById(b!.job_id);
       if (j?.job_type === 'daily') {
-        j.status = 'cancelled';
+        Object.assign(j, { status: 'cancelled', cancelled_by: 'system' });
         touch('jobs', j);
       }
     }
@@ -344,7 +420,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     if (b!.status !== 'accepted') fail(`booking is ${b!.status}`);
     Object.assign(b!, { status: 'on_the_way', on_the_way_at: nowIso() });
     touch('bookings', b!);
-    notify(b!.customer_id, 'Worker is on the way', null, `/c/jobs/${b!.job_id}`);
+    notify(b!.customer_id, 'Partner is on the way', null, `/c/jobs/${b!.job_id}`);
     return null;
   },
 
@@ -377,7 +453,10 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       const billed = Math.max(j.duration_minutes, Math.min(worked, j.duration_minutes + b!.extra_minutes_approved));
       // Per-tonne jobs keep their agreed price; the rest bill time.
       const amount = j.weight_tonnes != null ? b!.amount : labourAmount(j.category_id, j.job_type === 'daily' ? b!.worker_id : null, billed);
-      Object.assign(b!, { status: 'completed', check_out_at: nowIso(), amount, extra_minutes_requested: 0 });
+      Object.assign(b!, {
+        status: 'completed', check_out_at: nowIso(), amount, platform_fee: customerFee(amount),
+        worker_commission: workerCommission(amount), extra_minutes_requested: 0,
+      });
       const w = worker(b!.worker_id);
       if (w) {
         w.jobs_completed += 1;
@@ -388,7 +467,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       const stillWorking = jobBookings.some((x) => ['accepted', 'on_the_way', 'in_progress'].includes(x.status));
       const due = jobBookings.filter((x) => x.status === 'completed' && !x.paid_at).reduce((s, x) => s + x.amount + x.platform_fee, 0);
       notify(b!.customer_id, 'Work completed',
-        stillWorking ? `${profile(b!.worker_id)?.full_name ?? 'Worker'} finished · ₹${amount + b!.platform_fee}` : `Please pay ₹${due}`,
+        stillWorking ? `${profile(b!.worker_id)?.full_name ?? 'Partner'} finished · ₹${amount + b!.platform_fee}` : `Please pay ₹${due}`,
         `/c/jobs/${j.id}`);
     }
     touch('bookings', b!);
@@ -469,7 +548,7 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
       open_requests: table('jobs').filter((j) => j.status === 'open').length,
       revenue_today: pays.filter((p) => p.created_at >= today).reduce((s, p) => s + p.amount, 0),
       revenue_total: pays.reduce((s, p) => s + p.amount, 0),
-      platform_fees_total: bookings.filter((b) => b.paid_at).reduce((s, b) => s + b.platform_fee, 0),
+      platform_fees_total: bookings.filter((b) => b.paid_at).reduce((s, b) => s + b.platform_fee + (b.worker_commission ?? 0), 0),
       new_workers: table('worker_profiles').filter((w) => w.created_at >= weekAgo).length,
       pending_workers: table('worker_profiles').filter((w) => w.status === 'pending').length,
       workers_online: table('worker_profiles').filter((w) => w.available && w.verified).length,

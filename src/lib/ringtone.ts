@@ -15,6 +15,13 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
+// Browsers refuse (and log an error for) vibration before the user has touched the page.
+function canVibrate() {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+  const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return activation ? activation.hasBeenActive : true;
+}
+
 /** Call once on app start: the first tap anywhere unlocks sound for later rings. */
 export function installAudioUnlock() {
   if (unlockInstalled || typeof window === 'undefined') return;
@@ -57,7 +64,7 @@ export function startRinging(maxMs = 60_000): () => void {
   a?.resume().catch(() => undefined);
   const tick = () => {
     if (a && a.state === 'running') ringOnce(a);
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.([400, 200, 400]);
+    if (canVibrate()) navigator.vibrate([400, 200, 400]);
   };
   tick();
   const id = setInterval(tick, 2000);
@@ -65,7 +72,7 @@ export function startRinging(maxMs = 60_000): () => void {
   function stop() {
     clearInterval(id);
     clearTimeout(timeout);
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(0);
+    if (canVibrate()) navigator.vibrate(0);
   }
   return stop;
 }

@@ -8,6 +8,7 @@ import { Alert, Avatar, Button, Modal } from '@/components/ui';
 import { duration, elapsed, km, rupees } from '@/lib/format';
 import { useCategories, useLoad, useRealtime, useTick } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
+import { useFees } from '@/lib/fees';
 import { startRinging } from '@/lib/ringtone';
 import { rpc, supabase } from '@/lib/supabase';
 import type { Booking, Job, NearbyJob } from '@/lib/types';
@@ -19,6 +20,7 @@ type Incoming =
 /** Pops up direct booking requests and new nearby quick jobs (design screen 04). */
 export function IncomingRequests({ userId }: { userId: string }) {
   const { t, catName } = useI18n();
+  const { net } = useFees();
   const router = useRouter();
   const categories = useCategories();
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -99,7 +101,8 @@ export function IncomingRequests({ userId }: { userId: string }) {
   }
 
   const slotsLeft = data.kind === 'quick' ? data.job.workers_needed - data.job.slots_filled : 1;
-  const pay = job.rate_per_worker;
+  // What the partner takes home after Kamvale's commission.
+  const pay = net(job.rate_per_worker);
 
   return (
     <Modal open onClose={dismiss} dismissable={data.kind === 'quick'}>
@@ -124,7 +127,7 @@ export function IncomingRequests({ userId }: { userId: string }) {
           {job.weight_tonnes != null
             ? <div><Weight className="mx-auto mb-0.5 size-4 text-muted" /><b>{t('tonnes', { n: job.weight_tonnes })}</b></div>
             : <div><Clock className="mx-auto mb-0.5 size-4 text-muted" /><b>{duration(job.duration_minutes)}</b></div>}
-          <div><IndianRupee className="mx-auto mb-0.5 size-4 text-muted" /><b>{rupees(pay)}</b> {t('per_worker')}</div>
+          <div><IndianRupee className="mx-auto mb-0.5 size-4 text-muted" /><b>{rupees(pay)}</b> {t('you_get')}</div>
         </div>
       </div>
       <div className="mt-3 flex items-center gap-3 rounded-2xl border border-line p-3">

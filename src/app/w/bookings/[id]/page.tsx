@@ -3,23 +3,24 @@
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
-  CircleCheck, Clock, IndianRupee, MapPin, MessageSquare, Navigation, Phone, ShieldCheck,
+  CircleCheck, Clock, IndianRupee, MapPin, Navigation, ShieldCheck,
   Timer, TriangleAlert, Wallet, Weight,
 } from 'lucide-react';
+import { ChatButton } from '@/components/BookingChat';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { ComplaintButton } from '@/components/ComplaintButton';
 import { MapView } from '@/components/Map';
 import {
-  Alert, Avatar, Button, Card, Empty, KeyValue, LinkButton, OtpBoxes, PageLoader, RatingInput, SectionTitle, Stars,
+  Alert, Avatar, Button, Card, Empty, KeyValue, LinkButton, Modal, OtpBoxes, PageLoader, RatingInput, SectionTitle, Stars,
   StatusPill, Textarea, TopBar,
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { dateOnly, dateTime, duration, elapsed, openExternal, rupees, timeOnly } from '@/lib/format';
+import { dateOnly, dateTime, duration, elapsed, rupees, timeOnly } from '@/lib/format';
 import { distanceKm } from '@/lib/geo';
 import { useCategories, useLoad, useRealtime, useTick } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { rpc, supabase } from '@/lib/supabase';
-import type { Booking, Job, LedgerEntry, Review, WorkerLocation } from '@/lib/types';
+import type { Booking, Job, LedgerEntry, Review, WorkerCancelStatus, WorkerLocation } from '@/lib/types';
 
 const EXTRA_MIN = 30;
 
@@ -76,10 +77,6 @@ export default function WorkerBooking() {
     }
   }
 
-  const call = (scheme: 'tel' | 'sms') => act(scheme, async () => {
-    const phone = await rpc<string | null>('get_contact_phone', { p_booking: id });
-    if (phone) openExternal(`${scheme}:+${phone}`);
-  });
 
   const verifyOtp = () => act('otp', async () => {
     const r = await rpc<{ ok: boolean; error?: string; attempts_left?: number; locked_until?: string }>('verify_attendance_otp', {
@@ -106,11 +103,8 @@ export default function WorkerBooking() {
         <p className="text-xs text-muted">{t('customer')}</p>
         <p className="font-semibold">{customer?.full_name}</p>
       </div>
-      {['accepted', 'on_the_way', 'in_progress'].includes(b.status) && (
-        <>
-          <Button variant="outline" size="sm" aria-label={t('call')} loading={busy === 'tel'} onClick={() => call('tel')}><Phone className="size-4" /></Button>
-          <Button variant="outline" size="sm" aria-label={t('message')} loading={busy === 'sms'} onClick={() => call('sms')}><MessageSquare className="size-4" /></Button>
-        </>
+      {['requested', 'accepted', 'on_the_way', 'in_progress'].includes(b.status) && (
+        <ChatButton bookingId={id} name={customer?.full_name} />
       )}
     </Card>
   );
@@ -121,7 +115,7 @@ export default function WorkerBooking() {
         <CategoryIcon icon={cat?.icon} boxed />
         <div className="min-w-0 flex-1">
           <p className="font-bold">{job.title}</p>
-          <p className="mt-1 text-3xl font-bold tracking-tight text-brand-500">{rupees(b.amount)} <span className="text-sm font-normal text-muted">{t('per_worker')}</span></p>
+          <p className="mt-1 text-3xl font-bold tracking-tight text-brand-500">{rupees(b.amount - b.worker_commission)} <span className="text-sm font-normal text-muted">{t('you_get')}</span></p>
         </div>
         <StatusPill status={b.status} />
       </div>
@@ -130,7 +124,7 @@ export default function WorkerBooking() {
         <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-muted" />{job.address}</p>
         <p className="flex items-center gap-2"><Clock className="size-4 text-muted" />{dateTime(job.start_at)} · {duration(job.duration_minutes)}</p>
         {job.weight_tonnes != null && <p className="flex items-center gap-2"><Weight className="size-4 text-muted" />{t('tonnes', { n: job.weight_tonnes })} · {t('fixed_price')}</p>}
-        <p className="flex items-center gap-2"><IndianRupee className="size-4 text-muted" />{rupees(b.amount)} {t('per_worker')}</p>
+        <p className="flex items-center gap-2"><IndianRupee className="size-4 text-muted" />{t('commission_line', { amount: rupees(b.amount), fee: rupees(b.worker_commission), n: Math.round((b.worker_commission / Math.max(b.amount, 1)) * 100) })}</p>
       </div>
     </Card>
   );
@@ -142,7 +136,7 @@ export default function WorkerBooking() {
         {error && <Alert tone="red" icon={<TriangleAlert className="size-4" />}>{error}</Alert>}
 
         {['rejected', 'expired', 'cancelled'].includes(b.status) && (
-          <Alert tone="amber" title={t(b.status === 'cancelled' ? 'job_cancelled' : b.status === 'expired' ? 'booking_expired' : 'booking_rejected')} />
+          <Alert tone="amber" title={t(b.status === 'cancelled' ? (b.cancelled_by === 'worker' ? 'you_cancelled' : 'job_cancelled') : b.status === 'expired' ? 'booking_expired' : 'booking_rejected')} />
         )}
 
         {b.status === 'requested' && (
@@ -180,9 +174,10 @@ export default function WorkerBooking() {
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white">
                 <Navigation className="size-4" />{t('navigate')}
               </a>
-              <Button variant="outline" icon={<Phone className="size-4" />} loading={busy === 'tel'} onClick={() => call('tel')}>{t('call_customer')}</Button>
+              <ChatButton bookingId={id} name={customer?.full_name} size="md" label={t('chat_customer')} />
             </div>
             <Button size="lg" full variant="dark" loading={busy === 'trip'} onClick={() => act('trip', () => rpc('start_trip', { p_booking: id }))}>{t('start_trip')}</Button>
+            <PartnerCancel bookingId={id} onCancelled={reload} />
           </>
         )}
 
@@ -203,6 +198,7 @@ export default function WorkerBooking() {
             <p className="flex items-start gap-2 rounded-2xl bg-sky-50 p-3 text-xs text-sky-900"><ShieldCheck className="size-4 shrink-0" />{t('location_privacy')}</p>
             <OtpCard label={t('enter_start_otp')} otp={otp} setOtp={setOtp} busy={busy === 'otp'} onSubmit={verifyOtp} cta={t('check_in_start')} />
             {customerCard}
+            <PartnerCancel bookingId={id} onCancelled={reload} />
           </>
         )}
 
@@ -224,7 +220,7 @@ export default function WorkerBooking() {
               </div>
             </Card>
             {customerCard}
-            <Card className="flex items-center gap-3 p-4"><Wallet className="size-12 rounded-full bg-brand-50 p-3 text-brand-500" /><div><p className="text-sm font-bold">{t('expected_earnings')}</p><p className="mt-1 text-3xl font-bold text-brand-500">{rupees(b.amount + Math.ceil(((cat?.hourly_rate ?? 0) * b.extra_minutes_approved) / 60))} <span className="text-sm font-normal text-muted">{t('per_worker')}</span></p></div></Card>
+            <Card className="flex items-center gap-3 p-4"><Wallet className="size-12 rounded-full bg-brand-50 p-3 text-brand-500" /><div><p className="text-sm font-bold">{t('expected_earnings')}</p><p className="mt-1 text-3xl font-bold text-brand-500">{rupees(b.amount - b.worker_commission + Math.ceil(((cat?.hourly_rate ?? 0) * b.extra_minutes_approved) / 60))} <span className="text-sm font-normal text-muted">{t('you_get')}</span></p></div></Card>
             {job.weight_tonnes == null && <Card className="border-brand-200 bg-brand-50 p-4">
               <p className="font-bold text-sky-900">{t('need_more_time')}</p>
               {b.extra_minutes_requested > 0 ? (
@@ -256,7 +252,11 @@ export default function WorkerBooking() {
                 <div><p className="text-xs text-muted">{t('base_payment')}</p><p className="text-lg font-bold">{rupees(job.rate_per_worker)}</p></div>
                 <div><p className="text-xs text-muted">{t('overtime_payment')}</p><p className="text-lg font-bold">{rupees(Math.max(0, b.amount - job.rate_per_worker))}</p></div>
               </div>
-              <div className="mt-3 border-t border-line pt-3"><KeyValue strong k={t('total_earned')} v={rupees(b.amount)} /></div>
+              <div className="mt-3 border-t border-line pt-3">
+                <KeyValue k={t('job_amount')} v={rupees(b.amount)} />
+                <KeyValue k={t('kamvale_commission')} v={`− ${rupees(b.worker_commission)}`} />
+                <KeyValue strong k={t('total_earned')} v={rupees(b.amount - b.worker_commission)} />
+              </div>
             </Card>
             {b.paid_at
               ? <Alert tone="green" icon={<CircleCheck className="size-5" />} title={t('payment_received')}>{dateOnly(b.paid_at)} {timeOnly(b.paid_at)}</Alert>
@@ -271,6 +271,50 @@ export default function WorkerBooking() {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A partner may cancel an accepted job a limited number of times (2 by default). Once used up,
+ * they must complete a job before they can cancel again.
+ */
+function PartnerCancel({ bookingId, onCancelled }: { bookingId: string; onCancelled: () => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { data: st } = useLoad(() => rpc<WorkerCancelStatus>('worker_cancel_status'), [bookingId]);
+  if (!st) return null;
+  const left = Math.max(0, st.limit - st.used);
+  if (left === 0) {
+    return <p className="rounded-2xl bg-amber-50 p-3 text-center text-xs font-semibold text-amber-900">{t('must_complete', { n: st.limit })}</p>;
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="w-full py-2 text-center text-sm font-semibold text-red-600">
+        {t('partner_cancel', { n: left })}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t('partner_cancel_title')}>
+        <p className="text-sm text-muted">{left === 1 ? t('partner_cancel_last', { n: st.limit }) : t('partner_cancel_sub', { n: left })}</p>
+        {error && <Alert tone="red" className="mt-3">{error}</Alert>}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => setOpen(false)}>{t('back')}</Button>
+          <Button variant="danger" loading={busy} onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await rpc('worker_cancel_booking', { p_booking: bookingId });
+              setOpen(false);
+              onCancelled();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}>{t('partner_cancel_confirm')}</Button>
+        </div>
+      </Modal>
+    </>
   );
 }
 

@@ -23,6 +23,12 @@ export function labourFor(c: Rates, minutes: number, tonnes: number | null, work
   return Math.ceil((c.hourly_rate * minutes) / 60);
 }
 
+// Kamvale's percentage fees, as the database's customer_fee() / worker_commission().
+export const CUSTOMER_FEE_PERCENT = 10;
+export const WORKER_COMMISSION_PERCENT = 5;
+export const customerFeeFor = (amount: number) => Math.ceil((amount * CUSTOMER_FEE_PERCENT) / 100);
+export const commissionFor = (amount: number) => Math.ceil((amount * WORKER_COMMISSION_PERCENT) / 100);
+
 export type Person = { phone: string; name: string; role: 'admin' | 'customer' | 'worker' };
 export const admin: Person = { phone: '919999900000', name: 'Kamvale Admin', role: 'admin' };
 export const customers: Person[] = [

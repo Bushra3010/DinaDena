@@ -3,7 +3,7 @@
 // Usage: npm run db:seed   (reads .env.local)
 import { createClient } from '@supabase/supabase-js';
 import { DEMO_OTP } from '../src/lib/demo';
-import { admin, categories, customers, labourFor, workers, type Person } from '../src/lib/demo-data';
+import { admin, categories, commissionFor, customerFeeFor, customers, labourFor, workers, type Person } from '../src/lib/demo-data';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -76,9 +76,8 @@ async function main() {
   const customerIds = Object.values(cust);
   await must(db.from('jobs').delete().in('customer_id', customerIds), 'clear jobs');
   await must(db.from('notifications').delete().in('user_id', [adminId, ...customerIds, ...Object.values(wk)]), 'clear notifications');
-  await must(db.from('wallet_ledger').delete().in('user_id', Object.values(wk)), 'clear ledger');
+  await must(db.from('wallet_ledger').delete().in('user_id', [...Object.values(wk), ...customerIds]), 'clear ledger');
 
-  const fee = 25;
   type JobIn = {
     customer: string; slug: string; type: 'quick' | 'daily'; title: string; description: string;
     address: string; area: string; lat: number; lng: number; start: string; minutes: number; workers: number;
@@ -91,7 +90,8 @@ async function main() {
     const row = await must(db.from('jobs').insert({
       customer_id: cust[j.customer], category_id: c.id, job_type: j.type, title: j.title, description: j.description,
       address: j.address, area: j.area, lat: j.lat, lng: j.lng, start_at: j.start, duration_minutes: j.minutes,
-      workers_needed: j.workers, rate_per_worker: rate, platform_fee: fee, weight_tonnes: tonnes, status: j.status, created_at: j.created,
+      workers_needed: j.workers, rate_per_worker: rate, platform_fee: customerFeeFor(rate), weight_tonnes: tonnes, status: j.status,
+      cancelled_by: j.status === 'cancelled' ? 'customer' : null, created_at: j.created,
     }).select('id, rate_per_worker').single(), `job ${j.title}`);
     return row as { id: string; rate_per_worker: number };
   }
@@ -104,7 +104,7 @@ async function main() {
     const done = b.status === 'completed';
     const row = await must(db.from('bookings').insert({
       job_id: b.jobId, customer_id: cust[b.customer], worker_id: wk[b.worker], status: b.status, amount: b.amount,
-      platform_fee: fee, created_at: t(0), responded_at: t(0.05),
+      platform_fee: customerFeeFor(b.amount), worker_commission: commissionFor(b.amount), created_at: t(0), responded_at: t(0.05),
       on_the_way_at: started || b.status === 'on_the_way' ? t(0.2) : null,
       check_in_at: started ? t(0.5) : null,
       check_out_at: done ? t(0.5 + (b.minutes ?? 60) / 60) : null,
@@ -119,12 +119,13 @@ async function main() {
     if (b.paid) {
       await must(db.from('payments').insert({
         job_id: b.jobId, booking_id: row.id, customer_id: cust[b.customer], gateway_order_id: `order_mock_seed${row.id.slice(0, 6)}`,
-        gateway_payment_id: `pay_mock_seed${row.id.slice(0, 6)}`, amount: b.amount + fee, status: 'success',
+        gateway_payment_id: `pay_mock_seed${row.id.slice(0, 6)}`, amount: b.amount + customerFeeFor(b.amount), status: 'success',
         created_at: t(0.6 + (b.minutes ?? 60) / 60),
       }), 'payment');
-      await must(db.from('wallet_ledger').insert({
-        user_id: wk[b.worker], amount: b.amount, reason: 'job_payment', booking_id: row.id, created_at: t(0.6 + (b.minutes ?? 60) / 60),
-      }), 'ledger');
+      await must(db.from('wallet_ledger').insert([
+        { user_id: wk[b.worker], amount: b.amount, reason: 'job_payment', booking_id: row.id, created_at: t(0.6 + (b.minutes ?? 60) / 60) },
+        { user_id: wk[b.worker], amount: -commissionFor(b.amount), reason: 'commission', booking_id: row.id, created_at: t(0.6 + (b.minutes ?? 60) / 60) },
+      ]), 'ledger');
     }
     return row.id;
   }

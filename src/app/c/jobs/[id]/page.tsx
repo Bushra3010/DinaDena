@@ -3,9 +3,10 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
-  CircleCheck, Clock, IndianRupee, KeyRound, MapPin, MessageSquare, Phone, RotateCcw, Search, ShieldCheck,
+  CircleCheck, Clock, IndianRupee, KeyRound, MapPin, RotateCcw, Search, ShieldCheck,
   Timer, TriangleAlert, Users, Weight,
 } from 'lucide-react';
+import { ChatButton } from '@/components/BookingChat';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { ComplaintButton } from '@/components/ComplaintButton';
 import { MapView, type MapMarker } from '@/components/Map';
@@ -14,12 +15,13 @@ import {
   Stars, StatusPill, Textarea, TopBar,
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { dateOnly, dateTime, duration, elapsed, openExternal, rupees, timeOnly } from '@/lib/format';
+import { dateOnly, dateTime, duration, elapsed, rupees, timeOnly } from '@/lib/format';
 import { distanceKm } from '@/lib/geo';
 import { useCategories, useLoad, useRealtime, useSettings, useTick } from '@/lib/hooks';
+import { useFees } from '@/lib/fees';
 import { useI18n } from '@/lib/i18n';
 import { rpc, supabase } from '@/lib/supabase';
-import type { Booking, Job, Payment, Review, WorkerLocation } from '@/lib/types';
+import type { Booking, CancellationStatus, Job, Payment, Review, WorkerLocation } from '@/lib/types';
 
 type WorkerInfo = { full_name: string | null; avatar_url: string | null; rating_avg: number; rating_count: number };
 const ENDED = ['rejected', 'expired', 'cancelled'];
@@ -29,11 +31,13 @@ export default function CustomerJob() {
   const { id } = useParams<{ id: string }>();
   const { profile } = useAuth();
   const { t, catName } = useI18n();
+  const { feePct } = useFees();
   const router = useRouter();
   const categories = useCategories();
   const settings = useSettings();
   const [otps, setOtps] = useState<Record<string, { otp: string; kind: 'in' | 'out' }>>({});
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelInfo, setCancelInfo] = useState<CancellationStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,10 +124,6 @@ export default function CustomerJob() {
     setOtps((o) => ({ ...o, [b.id]: r }));
   });
 
-  const contact = (b: Booking, scheme: 'tel' | 'sms') => act(`${scheme}-${b.id}`, async () => {
-    const phone = await rpc<string | null>('get_contact_phone', { p_booking: b.id });
-    if (phone) openExternal(`${scheme}:+${phone}`);
-  });
 
   const markers: MapMarker[] = [
     { id: 'job', lat: job.lat, lng: job.lng, kind: 'job', tooltip: t('your_location') },
@@ -239,9 +239,8 @@ export default function CustomerJob() {
                     <StatusPill status={b.status} />
                   </div>
                   {b.status !== 'requested' && (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <Button variant="outline" size="sm" loading={busy === `sms-${b.id}`} icon={<MessageSquare className="size-4" />} onClick={() => contact(b, 'sms')}>{t('message')}</Button>
-                      <Button variant="outline" size="sm" loading={busy === `tel-${b.id}`} icon={<Phone className="size-4" />} onClick={() => contact(b, 'tel')}>{t('call')}</Button>
+                    <div className="mt-3">
+                      <ChatButton bookingId={b.id} name={w?.full_name} full label={t('chat_with', { name: w?.full_name?.split(' ')[0] ?? '' })} />
                     </div>
                   )}
                   {b.extra_minutes_requested > 0 && (
@@ -311,18 +310,27 @@ export default function CustomerJob() {
             <div className="mt-3 border-t border-line pt-3">
               <KeyValue k={`${t('labour_amount')} (${job.workers_needed} × ${rupees(job.rate_per_worker)})`} v={rupees(job.rate_per_worker * job.workers_needed)} />
               {extraTotal > 0 && <KeyValue k={t('extra_time_approved')} v={`+${rupees(extraTotal)}`} />}
-              <KeyValue k={t('platform_fee')} v={rupees(job.platform_fee * job.workers_needed)} />
+              <KeyValue k={t('service_fee', { n: feePct })} v={rupees(job.platform_fee * job.workers_needed)} />
               <KeyValue strong k={t('total_amount')} v={rupees(totalEstimate + extraTotal)} />
             </div>
           )}
         </Card>
 
         {!started && ['open', 'booked'].includes(job.status) && (
-          <Button variant="danger" full onClick={() => setCancelOpen(true)}>{t('cancel_request')}</Button>
+          <Button variant="danger" full onClick={() => {
+            setCancelOpen(true);
+            rpc<CancellationStatus>('my_cancellation_status').then(setCancelInfo).catch(() => setCancelInfo(null));
+          }}>{t('cancel_request')}</Button>
         )}
       </div>
 
       <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title={t('cancel_confirm')}>
+        {/* Repeated cancellations cost a charge, added to the next payment. */}
+        {cancelInfo && cancelInfo.fee > 0 && (
+          cancelInfo.free_left > 0
+            ? <p className="mb-3 text-sm text-muted">{t('free_cancels_left', { n: cancelInfo.free_left, days: cancelInfo.window_days, fee: rupees(cancelInfo.fee) })}</p>
+            : <Alert tone="amber" className="mb-3">{t('cancel_will_charge', { fee: rupees(cancelInfo.fee) })}</Alert>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => setCancelOpen(false)}>{t('back')}</Button>
           <Button variant="dark" loading={busy === 'cancel'} onClick={() => act('cancel', async () => {
@@ -355,9 +363,13 @@ function workedMinutes(b: Booking) {
 
 function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; workers: Record<string, WorkerInfo> }) {
   const { t } = useI18n();
+  const { feePct } = useFees();
   const unpaid = bookings.filter((b) => !b.paid_at);
   const labour = unpaid.reduce((s, b) => s + b.amount, 0);
   const fees = unpaid.reduce((s, b) => s + b.platform_fee, 0);
+  // Charges from earlier repeated cancellations are collected with this payment.
+  const { data: status } = useLoad(() => rpc<CancellationStatus>('my_cancellation_status'), []);
+  const dues = status?.dues ?? 0;
   return (
     <>
       <Alert tone="green" icon={<CircleCheck className="size-5" />} title={t('job_completed')}>{t('job_completed_sub')}</Alert>
@@ -376,8 +388,9 @@ function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; wo
         <div className="mt-3 border-t border-line pt-3">
           <SectionTitle>{t('billing')}</SectionTitle>
           <KeyValue k={t('labour_amount')} v={rupees(labour)} />
-          <KeyValue k={t('platform_fee')} v={rupees(fees)} />
-          <KeyValue strong k={t('total_amount')} v={rupees(labour + fees)} />
+          <KeyValue k={t('service_fee', { n: feePct })} v={rupees(fees)} />
+          {dues > 0 && <KeyValue k={t('cancellation_charges')} v={rupees(dues)} />}
+          <KeyValue strong k={t('total_amount')} v={rupees(labour + fees + dues)} />
         </div>
         <div className="mt-3 border-t border-line pt-3">
           <SectionTitle>{t('payment_method')}</SectionTitle>
@@ -388,7 +401,7 @@ function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; wo
           </div>
         </div>
       </Card>
-      <LinkButton href={`/c/jobs/${job.id}/pay`} size="lg" full>{t('pay_amount', { amount: rupees(labour + fees) })}</LinkButton>
+      <LinkButton href={`/c/jobs/${job.id}/pay`} size="lg" full>{t('pay_amount', { amount: rupees(labour + fees + dues) })}</LinkButton>
       <p className="flex items-center justify-center gap-1.5 text-xs text-muted"><ShieldCheck className="size-3.5" />{t('secure_payment')}</p>
     </>
   );
@@ -398,6 +411,7 @@ function PaidSection({ job, bookings, workers, payments, reviews, onReviewed }: 
   job: Job; bookings: Booking[]; workers: Record<string, WorkerInfo>; payments: Payment[]; reviews: Review[]; onReviewed: () => void;
 }) {
   const { t } = useI18n();
+  const { feePct } = useFees();
   const ok = payments.filter((p) => p.status === 'success' || p.status === 'refunded');
   const total = ok.reduce((s, p) => s + p.amount, 0);
   const ref = ok[0];
@@ -417,7 +431,10 @@ function PaidSection({ job, bookings, workers, payments, reviews, onReviewed }: 
           {bookings.map((b) => (
             <KeyValue key={b.id} k={`${workers[b.worker_id]?.full_name} · ${duration(Math.max(job.duration_minutes, workedMinutes(b)))}`} v={rupees(b.amount)} />
           ))}
-          <KeyValue k={t('platform_fee')} v={rupees(bookings.reduce((s, b) => s + b.platform_fee, 0))} />
+          <KeyValue k={t('service_fee', { n: feePct })} v={rupees(bookings.reduce((s, b) => s + b.platform_fee, 0))} />
+          {total > bookings.reduce((s, b) => s + b.amount + b.platform_fee, 0) && (
+            <KeyValue k={t('cancellation_charges')} v={rupees(total - bookings.reduce((s, b) => s + b.amount + b.platform_fee, 0))} />
+          )}
           <div className="my-1.5 border-t border-line" />
           <KeyValue strong k={t('total_amount')} v={rupees(total)} />
           {ref && (

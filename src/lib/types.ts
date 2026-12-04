@@ -104,6 +104,7 @@ export type Job = {
   photo_url: string | null;
   weight_tonnes: number | null;
   status: JobStatus;
+  cancelled_by: 'customer' | 'system' | null;
   created_at: string;
 };
 
@@ -122,7 +123,11 @@ export type Booking = {
   worker_id: string;
   status: BookingStatus;
   amount: number;
+  /** The customer's service fee on this booking (a percentage of amount). */
   platform_fee: number;
+  /** Kamvale's commission out of the partner's amount. */
+  worker_commission: number;
+  cancelled_by: 'customer' | 'worker' | 'system' | null;
   expires_at: string | null;
   responded_at: string | null;
   on_the_way_at: string | null;
@@ -203,7 +208,12 @@ export type WorkerLocation = {
 };
 
 export type Settings = {
-  platform_fee_per_worker: number;
+  customer_fee_percent: number;
+  worker_commission_percent: number;
+  worker_cancel_limit: number;
+  free_cancellations: number;
+  cancellation_fee: number;
+  cancellation_window_days: number;
   request_timeout_minutes: number;
   search_radius_km: number;
 };
@@ -219,10 +229,22 @@ export type WorkerPaymentInfo = {
   accepts_cash: boolean;
 };
 
+export type BookingMessage = {
+  id: string;
+  booking_id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+};
+
+export type CancellationStatus = { free_left: number; fee: number; window_days: number; dues: number };
+export type WorkerCancelStatus = { used: number; limit: number };
+
 export type Quote = {
   rate_per_worker: number;
   platform_fee: number;
   labour_total: number;
   fee_total: number;
   total: number;
+  worker_commission: number;
 };

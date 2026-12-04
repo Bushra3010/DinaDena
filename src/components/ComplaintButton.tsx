@@ -27,7 +27,7 @@ export function ComplaintButton({ jobId, bookingId, label, variant = 'outline', 
     const { error } = await supabase.from('complaints').insert({
       job_id: jobId ?? null, booking_id: bookingId ?? null, raised_by: profile!.id,
       // Stored in English so the admin team reads one language.
-      topic: ({ topic_late: 'Worker arrived late', topic_noshow: 'Worker did not show up', topic_quality: 'Poor quality of work',
+      topic: ({ topic_late: 'Partner arrived late', topic_noshow: 'Partner did not show up', topic_quality: 'Poor quality of work',
         topic_payment: 'Payment issue', topic_behaviour: 'Behaviour / safety', topic_other: 'Other' } as Record<string, string>)[topic],
       description: text.trim(),
       priority: topic === 'topic_behaviour' || topic === 'topic_noshow' ? 'high' : 'medium',

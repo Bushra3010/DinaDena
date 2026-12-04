@@ -1,9 +1,8 @@
 // Builds the same demo data as scripts/seed.ts, for the in-browser mock backend.
 
-import { admin, categories as CATS, customers, labourFor, workers, type Person } from '../demo-data';
+import { admin, categories as CATS, commissionFor, customerFeeFor, customers, labourFor, workers, type Person } from '../demo-data';
 import { uuid, type Row, type Tables } from './store';
 
-const FEE = 25;
 
 export function buildSeed(): Tables {
   let n = 0;
@@ -15,7 +14,10 @@ export function buildSeed(): Tables {
   };
   const stamp = (r: Row, at = ago(400)): Row => ({ created_at: at, updated_at: at, ...r });
 
-  t.app_settings!.push(stamp({ id: 1, platform_fee_per_worker: FEE, request_timeout_minutes: 5, search_radius_km: 2.5 }));
+  t.app_settings!.push(stamp({
+    id: 1, platform_fee_per_worker: 0, request_timeout_minutes: 5, search_radius_km: 2.5, customer_fee_percent: 10,
+    worker_commission_percent: 5, worker_cancel_limit: 2, free_cancellations: 2, cancellation_fee: 50, cancellation_window_days: 30,
+  }));
   for (const c of CATS) t.categories!.push(stamp({ id: uuid(), active: true, ...c }));
   const cat = (slug: string) => t.categories!.find((c) => c.slug === slug)!;
 
@@ -61,7 +63,7 @@ export function buildSeed(): Tables {
       id: uuid(), code: `QK${++code}`, customer_id: cust[j.customer], category_id: c.id, job_type: j.type,
       title: j.title, description: j.description, address: j.address, area: j.area, lat: j.lat, lng: j.lng,
       start_at: j.start, duration_minutes: j.minutes, workers_needed: j.workers, rate_per_worker: rate,
-      platform_fee: FEE, photo_url: null, weight_tonnes: tonnes, status: j.status,
+      platform_fee: customerFeeFor(rate), photo_url: null, weight_tonnes: tonnes, status: j.status, cancelled_by: j.status === 'cancelled' ? 'customer' : null,
     }, j.created);
     t.jobs!.push(row);
     return row;
@@ -73,7 +75,8 @@ export function buildSeed(): Tables {
     const m = (b.minutes ?? 60) / 60;
     const row = stamp({
       id: uuid(), job_id: b.job.id, customer_id: b.job.customer_id, worker_id: wk[b.worker], status: b.status,
-      amount: b.job.rate_per_worker, platform_fee: FEE, expires_at: null, responded_at: tt(0.05),
+      amount: b.job.rate_per_worker, platform_fee: customerFeeFor(b.job.rate_per_worker),
+      worker_commission: commissionFor(b.job.rate_per_worker), cancelled_by: null, expires_at: null, responded_at: tt(0.05),
       on_the_way_at: started || b.status === 'on_the_way' ? tt(0.2) : null, check_in_at: started ? tt(0.5) : null,
       check_out_at: done ? tt(0.5 + m) : null, paid_at: b.paid ? tt(0.6 + m) : null, cancelled_at: null,
       extra_minutes_requested: 0, extra_minutes_approved: 0,
@@ -85,9 +88,10 @@ export function buildSeed(): Tables {
       t.payments!.push(stamp({
         id: uuid(), job_id: b.job.id, booking_id: row.id, customer_id: b.job.customer_id, gateway: 'mock',
         gateway_order_id: `order_mock_seed${++n}`, gateway_payment_id: `pay_mock_seed${n}`, method: 'upi',
-        amount: row.amount + FEE, status: 'success',
+        amount: row.amount + row.platform_fee, status: 'success',
       }, tt(0.6 + m)));
       t.wallet_ledger!.push(stamp({ id: uuid(), user_id: row.worker_id, amount: row.amount, reason: 'job_payment', booking_id: row.id }, tt(0.6 + m)));
+      t.wallet_ledger!.push(stamp({ id: uuid(), user_id: row.worker_id, amount: -row.worker_commission, reason: 'commission', booking_id: row.id }, tt(0.6 + m)));
     }
     return row;
   };

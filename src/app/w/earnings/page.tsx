@@ -72,7 +72,8 @@ export default function Earnings() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{job?.title ?? l.reason}</p>
                       <p className="truncate text-xs text-muted">
-                        {l.reason === 'direct_payment' ? `${t('ledger_direct_payment')} · ` : l.reason === 'platform_fee_due' ? `${t('ledger_platform_fee_due')} · ` : ''}
+                        {l.reason === 'direct_payment' ? `${t('ledger_direct_payment')} · ` : l.reason === 'platform_fee_due' ? `${t('ledger_platform_fee_due')} · `
+                          : l.reason === 'commission' ? `${t('kamvale_commission')} · ` : ''}
                         {job?.area} · {dateOnly(l.created_at)}
                       </p>
                     </div>

@@ -7,6 +7,7 @@ import { Alert, Avatar, Button, Card, Empty, PageLoader, TopBar } from '@/compon
 import { useAuth } from '@/lib/auth';
 import { dateTime, duration, rupees } from '@/lib/format';
 import { useLoad } from '@/lib/hooks';
+import { useFees } from '@/lib/fees';
 import { useI18n } from '@/lib/i18n';
 import { rpc } from '@/lib/supabase';
 import type { NearbyJob } from '@/lib/types';
@@ -16,6 +17,7 @@ export default function WorkerJobDetail() {
   const { id } = useParams<{ id: string }>();
   const { profile } = useAuth();
   const { t } = useI18n();
+  const { net, commission, commissionPct } = useFees();
   const router = useRouter();
   const { data: me } = useMyWorker(profile?.id);
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,8 @@ export default function WorkerJobDetail() {
       <div className="worker-detail">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-2 text-xs font-semibold"><Zap className="size-4 fill-brand-500 text-brand-500" />{'QUICK JOB'}</span>
         <h1 className="mt-3 text-[30px] font-bold leading-tight tracking-tight">{job.title}</h1>
-        <p className="mb-5 mt-2 flex items-center gap-3"><span className="text-5xl font-bold tracking-tight text-brand-500">{rupees(job.rate_per_worker)}</span><span className="text-muted">{t('per_worker')}</span></p>
+        <p className="mb-5 mt-2 flex items-center gap-3"><span className="text-5xl font-bold tracking-tight text-brand-500">{rupees(net(job.rate_per_worker))}</span><span className="text-muted">{t('you_get')}</span></p>
+        <p className="-mt-3 mb-5 text-sm text-muted">{t('commission_line', { amount: rupees(job.rate_per_worker), fee: rupees(commission(job.rate_per_worker)), n: commissionPct })}</p>
         <div className="grid grid-cols-3 gap-3">
           <Card className="p-3"><MapPin className="mb-2 size-6 text-brand-500" /><p className="font-bold">{job.distance_km.toFixed(1)} km</p><p className="mt-1 text-xs text-muted">{'from you'}</p></Card>
           {job.weight_tonnes != null

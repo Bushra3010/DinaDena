@@ -8,6 +8,7 @@ import { parseTonnes, WeightInput } from '@/components/WeightInput';
 import { Alert, Avatar, Button, Card, Field, Input, KeyValue, LinkButton, PageLoader, Select, Stars, Textarea, TopBar } from '@/components/ui';
 import { rupees } from '@/lib/format';
 import { useCategories, useLoad } from '@/lib/hooks';
+import { useFees } from '@/lib/fees';
 import { useI18n } from '@/lib/i18n';
 import { useMyPlace, type Place } from '@/lib/location';
 import { rpc } from '@/lib/supabase';
@@ -24,6 +25,7 @@ function BookWorker() {
   const params = useSearchParams();
   const router = useRouter();
   const { t, catName } = useI18n();
+  const { feePct } = useFees();
   const categories = useCategories();
   const { place: myPlace } = useMyPlace();
   const [categoryId, setCategoryId] = useState(params.get('category') ?? '');
@@ -126,7 +128,7 @@ function BookWorker() {
           <Card className="bg-brand-50/60 p-4">
             <KeyValue k={byWeight && tonnes ? `${t('labour_amount')} (${t('tonnes', { n: tonnes })} × ${rupees(cat?.tonne_rate ?? 0)})`
               : `${t('labour_amount')} (${days} × ${rupees(quote.rate_per_worker / days)})`} v={rupees(quote.labour_total)} />
-            <KeyValue k={t('platform_fee')} v={rupees(quote.fee_total)} />
+            <KeyValue k={t('service_fee', { n: feePct })} v={rupees(quote.fee_total)} />
             <div className="my-1.5 border-t border-brand-200" />
             <KeyValue strong k={t('estimated_amount')} v={rupees(quote.total)} />
           </Card>

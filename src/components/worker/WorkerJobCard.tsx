@@ -6,12 +6,14 @@ import { CategoryIcon } from '@/components/CategoryIcon';
 import { Card } from '@/components/ui';
 import { duration, rupees } from '@/lib/format';
 import { useCategories } from '@/lib/hooks';
+import { useFees } from '@/lib/fees';
 import { useI18n } from '@/lib/i18n';
 import type { NearbyJob } from '@/lib/types';
 
 export function WorkerJobCard({ job, compact = false }: { job: NearbyJob; compact?: boolean }) {
   const categories = useCategories();
   const { t } = useI18n();
+  const { net } = useFees();
   const category = categories.find((c) => c.id === job.category_id);
   const open = job.workers_needed - job.slots_filled;
   return (
@@ -19,7 +21,7 @@ export function WorkerJobCard({ job, compact = false }: { job: NearbyJob; compac
       <Link href={`/w/jobs/${job.id}`} className="flex gap-3">
         <CategoryIcon icon={category?.icon} boxed className="size-13" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2"><h3 className="pt-0.5 text-sm font-bold leading-snug">{job.title}</h3><span className="shrink-0 text-[23px] font-bold leading-tight tracking-tight text-brand-500">{rupees(job.rate_per_worker)}</span></div>
+          <div className="flex items-start justify-between gap-2"><h3 className="pt-0.5 text-sm font-bold leading-snug">{job.title}</h3><span className="shrink-0 text-[23px] font-bold leading-tight tracking-tight text-brand-500">{rupees(net(job.rate_per_worker))}</span></div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted"><span className="flex items-center gap-1.5"><MapPin className="size-4" />{job.distance_km.toFixed(1)} km</span>{job.weight_tonnes != null
             ? <span className="flex items-center gap-1.5"><Weight className="size-4" />{t('tonnes', { n: job.weight_tonnes })}</span>
             : <span className="flex items-center gap-1.5"><Clock className="size-4" />{duration(job.duration_minutes)}</span>}</div>

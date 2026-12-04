@@ -8,7 +8,7 @@ export type Tables = Record<string, Row[]>;
 type Change = { table: string; rows: Row[] };
 
 // v2: per-tonne pricing, worker age and payment QR (December 2026 client feedback).
-const KEY = 'kamvale.mockdb.v2';
+const KEY = 'kamvale.mockdb.v3'; // v3: percentage fees, cancellation rules, chat
 const FILES_KEY = 'kamvale.mockfiles.v1';
 
 let db: Tables | null = null;
