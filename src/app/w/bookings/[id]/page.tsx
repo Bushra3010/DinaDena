@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   CircleCheck, Clock, IndianRupee, MapPin, Navigation, ShieldCheck,
-  Timer, TriangleAlert, Wallet, Weight,
+  Banknote, QrCode, Timer, TriangleAlert, Wallet, Weight,
 } from 'lucide-react';
 import { ChatButton } from '@/components/BookingChat';
 import { CategoryIcon } from '@/components/CategoryIcon';
@@ -20,7 +20,9 @@ import { distanceKm } from '@/lib/geo';
 import { useCategories, useLoad, useRealtime, useTick } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { rpc, supabase } from '@/lib/supabase';
-import type { Booking, Job, LedgerEntry, Review, WorkerCancelStatus, WorkerLocation } from '@/lib/types';
+import type {
+  Booking, CheckoutPreview, CustomerLocation, Job, LedgerEntry, Payment, Review, WorkerCancelStatus, WorkerLocation,
+} from '@/lib/types';
 
 const EXTRA_MIN = 30;
 
@@ -30,6 +32,7 @@ export default function WorkerBooking() {
   const { t } = useI18n();
   const categories = useCategories();
   const [otp, setOtp] = useState('');
+  const [payMethod, setPayMethod] = useState<PayReceived | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,29 +40,34 @@ export default function WorkerBooking() {
     const { data: b } = await supabase.from('bookings').select('*').eq('id', id).maybeSingle();
     if (!b) return null;
     const booking = b as Booking;
-    const [{ data: job }, { data: mates }, { data: cust }, { data: loc }, { data: ledger }, { data: review }] = await Promise.all([
+    const [{ data: job }, { data: mates }, { data: cust }, { data: loc }, { data: ledger }, { data: review }, { data: paid }, { data: custLoc }] = await Promise.all([
       supabase.from('jobs').select('*').eq('id', booking.job_id).single(),
       supabase.from('bookings').select('id, worker_id, status').eq('job_id', booking.job_id),
       supabase.from('public_profiles').select('full_name, avatar_url').eq('id', booking.customer_id).maybeSingle(),
       supabase.from('worker_locations').select('*').eq('booking_id', id).order('recorded_at', { ascending: false }).limit(1),
       supabase.from('wallet_ledger').select('*').eq('user_id', profile!.id).order('created_at', { ascending: false }).limit(5),
       supabase.from('reviews').select('*').eq('booking_id', id).eq('from_user', profile!.id).maybeSingle(),
+      supabase.from('payments').select('method, amount').eq('booking_id', id).eq('status', 'success').order('created_at', { ascending: false }).limit(1),
+      supabase.from('customer_locations').select('*').eq('booking_id', id).order('recorded_at', { ascending: false }).limit(1),
     ]);
     return {
       booking, job: job as Job, mates: (mates ?? []) as Pick<Booking, 'id' | 'worker_id' | 'status'>[],
       customer: cust, loc: (loc?.[0] ?? null) as WorkerLocation | null, ledger: (ledger ?? []) as LedgerEntry[],
       review: review as Review | null,
+      payment: (paid?.[0] ?? null) as Pick<Payment, 'method' | 'amount'> | null,
+      customerLoc: (custLoc?.[0] ?? null) as CustomerLocation | null,
     };
   }, [id]);
   useRealtime('bookings', `id=eq.${id}`, reload);
   useRealtime('worker_locations', `booking_id=eq.${id}`, reload);
+  useRealtime('customer_locations', `booking_id=eq.${id}`, reload);
   const b = data?.booking;
   const now = useTick(1000, b?.status === 'in_progress');
 
   if (loading && !data) return <PageLoader />;
   if (!data || !b) return <><TopBar title="" back="/w" /><Empty title={t('something_wrong')} /></>;
 
-  const { job, mates, customer, loc, ledger, review } = data;
+  const { job, mates, customer, loc, ledger, review, payment, customerLoc } = data;
   const cat = categories.find((c) => c.id === job.category_id);
   const filled = mates.filter((m) => ['accepted', 'on_the_way', 'in_progress', 'completed'].includes(m.status)).length;
   const arrived = loc ? distanceKm(loc, job) < 0.25 : false;
@@ -81,9 +89,11 @@ export default function WorkerBooking() {
   const verifyOtp = () => act('otp', async () => {
     const r = await rpc<{ ok: boolean; error?: string; attempts_left?: number; locked_until?: string }>('verify_attendance_otp', {
       p_booking: id, p_otp: otp, p_lat: loc?.lat ?? null, p_lng: loc?.lng ?? null,
+      p_payment_method: b.status === 'in_progress' ? payMethod : null,
     });
     setOtp('');
     if (!r.ok) {
+      if (r.error === 'payment_required') throw new Error(t('choose_payment_received'));
       if (r.error === 'wrong_otp') throw new Error(t('wrong_otp', { n: r.attempts_left ?? 0 }));
       if (r.error === 'locked') throw new Error(t('otp_locked', { time: timeOnly(r.locked_until!) }));
       if (r.error === 'otp_not_issued') throw new Error(b.status === 'in_progress' ? t('share_otp_end', { name: '' }) : t('share_otp_start', { name: '' }));
@@ -186,7 +196,14 @@ export default function WorkerBooking() {
             <MapView className="h-52" center={job} markers={[
               { id: 'job', lat: job.lat, lng: job.lng, kind: 'job' },
               ...(loc ? [{ id: 'me', lat: loc.lat, lng: loc.lng, kind: 'me' as const }] : []),
-            ]} route={loc ? [loc, job] : undefined} />
+              // The customer's phone shares its live position while the partner is on the way.
+              ...(customerLoc ? [{ id: 'customer', lat: customerLoc.lat, lng: customerLoc.lng, kind: 'home' as const, tooltip: t('customer_live'), permanent: true }] : []),
+            ]} route={loc ? [loc, customerLoc ?? job] : undefined} />
+            {customerLoc && loc && (
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-violet-700">
+                <Navigation className="size-4" />{t('customer_is_km_away', { km: distanceKm(loc, customerLoc).toFixed(1) })}
+              </p>
+            )}
             {arrived ? (
               <Alert tone="green" icon={<CircleCheck className="size-4" />}>{t('you_have_arrived')}</Alert>
             ) : (
@@ -236,7 +253,8 @@ export default function WorkerBooking() {
               )}
               {b.extra_minutes_approved > 0 && <p className="mt-2 text-sm font-semibold text-emerald-700">{t('extra_approved', { n: b.extra_minutes_approved })}</p>}
             </Card>}
-            <OtpCard label={t('enter_end_otp')} otp={otp} setOtp={setOtp} busy={busy === 'otp'} onSubmit={verifyOtp} cta={t('end_work')} danger />
+            <EndWorkCard bookingId={id} otp={otp} setOtp={setOtp} method={payMethod} setMethod={setPayMethod}
+              busy={busy === 'otp'} onSubmit={verifyOtp} />
           </>
         )}
 
@@ -259,7 +277,9 @@ export default function WorkerBooking() {
               </div>
             </Card>
             {b.paid_at
-              ? <Alert tone="green" icon={<CircleCheck className="size-5" />} title={t('payment_received')}>{dateOnly(b.paid_at)} {timeOnly(b.paid_at)}</Alert>
+              ? <Alert tone="green" icon={<CircleCheck className="size-5" />} title={payment
+                ? t('payment_received_by', { amount: rupees(payment.amount), method: t(`received_${payment.method === 'cash' ? 'cash' : 'upi'}`) })
+                : t('payment_received')}>{dateOnly(b.paid_at)} {timeOnly(b.paid_at)}</Alert>
               : <Alert tone="amber" icon={<Clock className="size-5" />} title={t('payout_pending')}>{t('payout_pending_sub')}</Alert>}
             <RateCustomer bookingId={id} existing={review} name={customer?.full_name ?? ''} onDone={reload} />
             <Card className="p-4">
@@ -315,6 +335,53 @@ function PartnerCancel({ bookingId, onCancelled }: { bookingId: string; onCancel
         </div>
       </Modal>
     </>
+  );
+}
+
+type PayReceived = 'cash' | 'worker_upi';
+
+/**
+ * Ending the work: the partner sees what to collect, records how they were paid (cash or UPI to
+ * their own QR), then enters the customer's end OTP. The job ends and is marked paid together.
+ */
+function EndWorkCard({ bookingId, otp, setOtp, method, setMethod, busy, onSubmit }: {
+  bookingId: string; otp: string; setOtp: (v: string) => void; method: PayReceived | null;
+  setMethod: (m: PayReceived) => void; busy: boolean; onSubmit: () => void;
+}) {
+  const { t } = useI18n();
+  // Refresh now and then: time-billed jobs grow with approved overtime.
+  const tick = useTick(30_000, true);
+  const { data: p } = useLoad(() => rpc<CheckoutPreview>('checkout_preview', { p_booking: bookingId }), [bookingId, Math.floor(tick / 30_000)]);
+  return (
+    <Card className="space-y-4 p-4">
+      <div>
+        <p className="text-sm font-bold">{t('collect_from_customer')}</p>
+        <p className="mt-1 text-4xl font-bold tracking-tight text-brand-500">{p ? rupees(p.collect) : '…'}</p>
+        {p && (
+          <div className="mt-2 text-sm">
+            <KeyValue k={t('job_amount')} v={rupees(p.labour)} />
+            <KeyValue k={t('platform_fee')} v={rupees(p.service_fee)} />
+            {p.cancellation_charges > 0 && <KeyValue k={t('cancellation_charges')} v={rupees(p.cancellation_charges)} />}
+            <p className="mt-1 text-xs text-muted">{t('you_keep_after_fees', { amount: rupees(p.take_home) })}</p>
+          </div>
+        )}
+      </div>
+      <div>
+        <p className="mb-2 text-sm font-semibold">{t('how_were_you_paid')}</p>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('how_were_you_paid')}>
+          {([['cash', Banknote, t('cash_received')], ['worker_upi', QrCode, t('upi_received')]] as const).map(([v, Icon, label]) => (
+            <button key={v} type="button" role="radio" aria-checked={method === v} onClick={() => setMethod(v)}
+              className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 text-sm font-semibold ${method === v ? 'border-brand-500 bg-brand-50' : 'border-line bg-white'}`}>
+              <Icon className="size-6 text-brand-600" />{label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-center font-bold">{t('enter_end_otp')}</p>
+      <OtpBoxes length={4} value={otp} onChange={setOtp} />
+      <Button size="lg" full variant="danger" loading={busy} disabled={otp.length !== 4 || !method} onClick={onSubmit}>{t('end_work')}</Button>
+      {!method && <p className="text-center text-xs text-muted">{t('choose_payment_received')}</p>}
+    </Card>
   );
 }
 

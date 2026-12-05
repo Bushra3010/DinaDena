@@ -6,6 +6,7 @@ import { ChartNoAxesColumn, House, Search, UserRound } from 'lucide-react';
 import { IncomingRequests } from '@/components/worker/IncomingRequests';
 import { LocationSharer } from '@/components/worker/LocationSharer';
 import { MobileShell } from '@/components/MobileShell';
+import { WorkReminders } from '@/components/WorkReminders';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { installAudioUnlock } from '@/lib/ringtone';
@@ -47,6 +48,7 @@ function WorkerBackground() {
     <>
       <IncomingRequests userId={profile.id} />
       <LocationSharer userId={profile.id} />
+      <WorkReminders userId={profile.id} role="worker" />
     </>
   );
 }

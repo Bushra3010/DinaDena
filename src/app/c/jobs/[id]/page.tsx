@@ -91,7 +91,9 @@ export default function CustomerJob() {
   const completed = bookings.filter((b) => b.status === 'completed');
   const unpaid = completed.filter((b) => !b.paid_at);
   const allDone = !anyLive && completed.length > 0;
-  const moving = bookings.filter((b) => b.status === 'on_the_way' || b.status === 'in_progress');
+  // Partners share their location from acceptance, so the map and distance show from then on.
+  const moving = bookings.filter((b) => ['accepted', 'on_the_way', 'in_progress'].includes(b.status));
+  const travelling = moving.some((b) => b.status !== 'accepted');
   const pendingRequest = job.job_type === 'daily' ? bookings.find((b) => b.status === 'requested') : undefined;
   const directEnded = job.job_type === 'daily' && bookings.length > 0 && bookings.every((b) => ENDED.includes(b.status));
   // The job clock runs from the first check-in until every worker has checked out.
@@ -104,7 +106,7 @@ export default function CustomerJob() {
   const title = job.status === 'cancelled' ? job.code
     : allDone ? t('complete_job')
       : bookings.some((b) => b.status === 'in_progress') ? t('active_job')
-        : moving.length ? t('workers_on_the_way') : t('request_live');
+        : travelling ? t('workers_on_the_way') : t('request_live');
 
   async function act(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
@@ -232,6 +234,9 @@ export default function CustomerJob() {
                       <p className="truncate font-bold">{w?.full_name}</p>
                       <div className="flex items-center gap-2"><Stars value={w?.rating_avg ?? 0} count={w?.rating_count} /></div>
                       {eta && <p className="text-xs font-semibold text-violet-700">{t('eta_min', { n: eta })} · {distanceKm(loc!, job).toFixed(1)} km</p>}
+                      {b.status === 'accepted' && loc && (
+                        <p className="text-xs font-semibold text-violet-700">{t('partner_km_away', { km: distanceKm(loc, job).toFixed(1) })}</p>
+                      )}
                       {b.status === 'in_progress' && b.check_in_at && (
                         <p className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="size-3.5" />{t('work_started')} · {timeOnly(b.check_in_at)}</p>
                       )}
@@ -276,6 +281,8 @@ export default function CustomerJob() {
                 </Card>
               );
             })}
+            {/* The partner records the payment when the work ends: tell the customer what to pay. */}
+            {active.some((b) => b.status !== 'requested') && <PayAtEnd bookings={active.filter((b) => b.status !== 'requested')} names={workers} />}
             {job.job_type === 'quick' && job.status === 'open' && confirmed.length > 0 && (
               <Card className="flex items-center gap-3 border-dashed p-4 text-sm text-muted">
                 <Users className="size-5" /> {t('searching_another')}
@@ -359,6 +366,25 @@ function Radar() {
 function workedMinutes(b: Booking) {
   if (!b.check_in_at || !b.check_out_at) return 0;
   return Math.max(1, Math.round((new Date(b.check_out_at).getTime() - new Date(b.check_in_at).getTime()) / 60000));
+}
+
+function PayAtEnd({ bookings, names }: { bookings: Booking[]; names: Record<string, WorkerInfo> }) {
+  const { t } = useI18n();
+  const { data: status } = useLoad(() => rpc<CancellationStatus>('my_cancellation_status'), []);
+  const dues = status?.dues ?? 0;
+  const total = bookings.reduce((s, b) => s + b.amount + b.platform_fee, 0) + dues;
+  return (
+    <Card className="flex items-start gap-3 border-brand-200 bg-brand-50/60 p-4">
+      <IndianRupee className="mt-0.5 size-5 shrink-0 text-brand-600" />
+      <div className="text-sm">
+        <p className="font-bold">{t('pay_at_end', { amount: rupees(total) })}</p>
+        <p className="text-muted">{bookings.length > 1
+          ? bookings.map((b) => `${names[b.worker_id]?.full_name?.split(' ')[0] ?? ''} ${rupees(b.amount + b.platform_fee)}`).join(' · ')
+          : t('pay_at_end_sub')}</p>
+        {dues > 0 && <p className="text-xs text-muted">{t('dues_included', { amount: rupees(dues) })}</p>}
+      </div>
+    </Card>
+  );
 }
 
 function PayCard({ job, bookings, workers }: { job: Job; bookings: Booking[]; workers: Record<string, WorkerInfo> }) {

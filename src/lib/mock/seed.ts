@@ -10,13 +10,13 @@ export function buildSeed(): Tables {
   const t: Tables = {
     users: [], profiles: [], categories: [], app_settings: [], worker_profiles: [], worker_private: [], jobs: [],
     bookings: [], booking_otps: [], attendance_logs: [], worker_locations: [], payments: [], wallet_ledger: [],
-    reviews: [], notifications: [], complaints: [],
+    reviews: [], notifications: [], complaints: [], booking_messages: [], work_reminders: [], customer_locations: [],
   };
   const stamp = (r: Row, at = ago(400)): Row => ({ created_at: at, updated_at: at, ...r });
 
   t.app_settings!.push(stamp({
     id: 1, platform_fee_per_worker: 0, request_timeout_minutes: 5, search_radius_km: 2.5, customer_fee_percent: 10,
-    worker_commission_percent: 5, worker_cancel_limit: 2, free_cancellations: 2, cancellation_fee: 50, cancellation_window_days: 30,
+    worker_commission_percent: 5, lunch_time: '13:00:00', reminder_minutes: 5, worker_cancel_limit: 2, free_cancellations: 2, cancellation_fee: 50, cancellation_window_days: 30,
   }));
   for (const c of CATS) t.categories!.push(stamp({ id: uuid(), active: true, ...c }));
   const cat = (slug: string) => t.categories!.find((c) => c.slug === slug)!;

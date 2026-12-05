@@ -214,6 +214,9 @@ export type Settings = {
   free_cancellations: number;
   cancellation_fee: number;
   cancellation_window_days: number;
+  /** Lunch reminder time for full-day jobs, "HH:MM[:SS]". */
+  lunch_time: string;
+  reminder_minutes: number;
   request_timeout_minutes: number;
   search_radius_km: number;
 };
@@ -236,6 +239,13 @@ export type BookingMessage = {
   body: string;
   created_at: string;
 };
+
+/** What the partner collects when ending the work (checkout_preview). */
+export type CheckoutPreview = {
+  labour: number; service_fee: number; cancellation_charges: number; collect: number; commission: number; take_home: number;
+};
+
+export type CustomerLocation = { id: string; booking_id: string; customer_id: string; lat: number; lng: number; recorded_at: string };
 
 export type CancellationStatus = { free_left: number; fee: number; window_days: number; dues: number };
 export type WorkerCancelStatus = { used: number; limit: number };

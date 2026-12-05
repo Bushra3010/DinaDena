@@ -58,6 +58,15 @@ function workerCancelStatus(uid: string) {
   return { used, limit: settings().worker_cancel_limit ?? 2 };
 }
 
+// billed_amount(): booked time plus worked overtime up to what was approved; per-tonne jobs are fixed.
+function billedAmount(b: Row) {
+  const j = jobById(b.job_id)!;
+  if (j.weight_tonnes != null || !b.check_in_at) return b.amount as number;
+  const worked = Math.ceil((Date.now() - new Date(b.check_in_at).getTime()) / 60_000);
+  const billed = Math.max(j.duration_minutes, Math.min(worked, j.duration_minutes + b.extra_minutes_approved));
+  return labourAmount(j.category_id, j.job_type === 'daily' ? b.worker_id : null, billed);
+}
+
 function notify(user: string, title: string, body: string | null, link: string | null) {
   insert('notifications', { user_id: user, title, body, link, read: false, device_token: null });
 }
@@ -429,6 +438,8 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     if (!b || b.worker_id !== uid) fail('not your booking');
     const o = table('booking_otps').find((x) => x.booking_id === a.p_booking);
     if (!o) return { ok: false, error: 'otp_not_issued' };
+    // Ending work needs the payment method first, so a missing choice never costs an OTP try.
+    if (o.kind === 'out' && !['cash', 'worker_upi'].includes(a.p_payment_method)) return { ok: false, error: 'payment_required' };
     if (o.locked_until && o.locked_until > nowIso()) return { ok: false, error: 'locked', locked_until: o.locked_until };
     if (o.otp !== a.p_otp) {
       o.attempts += 1;
@@ -449,30 +460,70 @@ const fns: Record<string, (a: Args, uid: string | null) => unknown> = {
     } else {
       if (b!.status !== 'in_progress') return { ok: false, error: 'bad_status' };
       insert('attendance_logs', { booking_id: b!.id, kind: 'out', at: nowIso(), lat: a.p_lat ?? null, lng: a.p_lng ?? null });
-      const worked = Math.ceil((Date.now() - new Date(b!.check_in_at).getTime()) / 60_000);
-      const billed = Math.max(j.duration_minutes, Math.min(worked, j.duration_minutes + b!.extra_minutes_approved));
-      // Per-tonne jobs keep their agreed price; the rest bill time.
-      const amount = j.weight_tonnes != null ? b!.amount : labourAmount(j.category_id, j.job_type === 'daily' ? b!.worker_id : null, billed);
+      const amount = billedAmount(b!);
+      const fee = customerFee(amount);
+      const commission = workerCommission(amount);
+      const dues = cancellationDues(b!.customer_id);
+      const total = amount + fee + dues;
+      const method = a.p_payment_method as string;
+      const tag = uuid().replace(/-/g, '').slice(0, 14);
       Object.assign(b!, {
-        status: 'completed', check_out_at: nowIso(), amount, platform_fee: customerFee(amount),
-        worker_commission: workerCommission(amount), extra_minutes_requested: 0,
+        status: 'completed', check_out_at: nowIso(), paid_at: nowIso(), amount, platform_fee: fee,
+        worker_commission: commission, extra_minutes_requested: 0,
       });
       const w = worker(b!.worker_id);
       if (w) {
         w.jobs_completed += 1;
         touch('worker_profiles', w);
       }
-      // Ask for payment once, with the job total, when the last worker checks out.
-      const jobBookings = table('bookings').filter((x) => x.job_id === j.id);
-      const stillWorking = jobBookings.some((x) => ['accepted', 'on_the_way', 'in_progress'].includes(x.status));
-      const due = jobBookings.filter((x) => x.status === 'completed' && !x.paid_at).reduce((s, x) => s + x.amount + x.platform_fee, 0);
+      // The partner received the money: record it, credit what they collected, debit what they owe.
+      insert('payments', {
+        job_id: j.id, booking_id: b!.id, customer_id: b!.customer_id, gateway: 'direct', gateway_order_id: `order_${tag}`,
+        gateway_payment_id: `${method}_${tag}`, method, amount: total, status: 'success',
+      });
+      insert('wallet_ledger', { user_id: b!.worker_id, amount: total, reason: 'direct_payment', booking_id: b!.id });
+      insert('wallet_ledger', { user_id: b!.worker_id, amount: -(fee + commission + dues), reason: 'platform_fee_due', booking_id: b!.id });
+      if (dues > 0) insert('wallet_ledger', { user_id: b!.customer_id, amount: dues, reason: 'cancellation_fee_paid', booking_id: null });
+      if (!table('bookings').some((x) => x.job_id === j.id && ['requested', 'accepted', 'on_the_way', 'in_progress'].includes(x.status))) {
+        j.status = 'completed';
+        touch('jobs', j);
+      }
       notify(b!.customer_id, 'Work completed',
-        stillWorking ? `${profile(b!.worker_id)?.full_name ?? 'Partner'} finished · ₹${amount + b!.platform_fee}` : `Please pay ₹${due}`,
-        `/c/jobs/${j.id}`);
+        `${profile(b!.worker_id)?.full_name ?? 'Partner'} received ₹${total} ${method === 'cash' ? 'in cash' : 'by UPI'}`, `/c/jobs/${j.id}`);
+      touch('bookings', b!);
+      table('booking_otps').splice(table('booking_otps').indexOf(o), 1);
+      return { ok: true, kind: 'out', amount: total, method };
     }
     touch('bookings', b!);
     table('booking_otps').splice(table('booking_otps').indexOf(o), 1);
     return { ok: true, kind: o.kind };
+  },
+
+  checkout_preview: (a, uid) => {
+    const b = bookingById(a.p_booking);
+    if (!b || b.worker_id !== uid) fail('not your booking');
+    const amount = billedAmount(b!);
+    const dues = cancellationDues(b!.customer_id);
+    return {
+      labour: amount, service_fee: customerFee(amount), cancellation_charges: dues,
+      collect: amount + customerFee(amount) + dues, commission: workerCommission(amount), take_home: amount - workerCommission(amount),
+    };
+  },
+
+  log_work_reminder: (a, uid) => {
+    if (!['lunch', 'end'].includes(a.p_kind)) fail('unknown reminder');
+    const b = bookingById(a.p_booking);
+    if (!b || (b.customer_id !== uid && b.worker_id !== uid)) fail('not your booking');
+    if (b!.status !== 'in_progress') return false;
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (table('work_reminders').some((r) => r.booking_id === b!.id && r.kind === a.p_kind && r.day === day)) return false;
+    table('work_reminders').push({ booking_id: b!.id, kind: a.p_kind, day, created_at: nowIso() });
+    touch('work_reminders', table('work_reminders').at(-1)!);
+    const title = a.p_kind === 'lunch' ? 'Lunch time in 5 minutes' : 'Work ends in 5 minutes';
+    notify(b!.customer_id, title, null, `/c/jobs/${b!.job_id}`);
+    notify(b!.worker_id, title, null, `/w/bookings/${b!.id}`);
+    return true;
   },
 
   request_extra_time: (a, uid) => {

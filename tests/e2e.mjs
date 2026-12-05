@@ -42,7 +42,7 @@ async function logout(p) {
   await p.getByRole('button', { name: 'Log out' }).click();
   await p.waitForURL(/login/);
 }
-const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kamvale.mockdb.v3')));
+const db = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('kamvale.mockdb.v4')));
 const otpOf = async (p, scope) => (await (scope ?? p).locator('p.tracking-\\[0\\.4em\\]').first().innerText()).trim();
 // The customer's card for one worker on the live job screen.
 const card = (p, name) => p.locator('section > div.rounded-2xl').filter({ hasText: name });
@@ -339,27 +339,27 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
   await w.getByRole('button', { name: /Request Extra Time/ }).click();
   await r.getByRole('button', { name: 'Reject' }).click();
   await w.getByRole('button', { name: /Request Extra Time/ }).waitFor({ timeout: 8000 });
-  // check out both
-  for (const [wp, cd] of [[w, r], [w2, so]]) {
+  // The customer knows what to pay before the work ends: 2 × (₹200 + 10%).
+  await c.getByText('Pay ₹440 to your partner when the work ends').waitFor();
+  // Check out both: each partner records how they were paid, then enters the end OTP.
+  for (const [wp, cd, how] of [[w, r, 'Cash received'], [w2, so, 'UPI received']]) {
+    await wp.getByText('Collect from the customer').waitFor();
+    await wp.getByText('₹220').first().waitFor(); // ₹200 + ₹20 service fee
     const btn = cd.getByRole('button', { name: /Show OTP|New OTP/ }).first();
     await btn.click();
     await c.waitForTimeout(300);
     await wp.getByLabel('Digit 1').fill(await otpOf(c, cd));
+    ok(await wp.getByRole('button', { name: 'End Work' }).isDisabled(), 'cannot end work before choosing payment');
+    await wp.getByRole('radio', { name: how }).click();
     await wp.getByRole('button', { name: 'End Work' }).click();
     await wp.getByText('Work completed!').waitFor({ timeout: 8000 });
+    await wp.getByText(/Payment received: ₹220 (in cash|by UPI)/).waitFor();
   }
-  await c.getByText('Job completed successfully!').waitFor({ timeout: 8000 });
-  await c.getByText('₹440').first().waitFor(); // 2 × 200 labour + 10% service fee
+  await c.goto(jobUrl);
+  await c.getByText('Receipt').waitFor({ timeout: 8000 });
+  await c.getByText('₹440').first().waitFor();
   await c.getByText('Kamvale service fee (10%)').first().waitFor();
-  await c.getByRole('link', { name: 'Pay ₹440' }).click();
-  await c.getByRole('button', { name: 'Simulate failure' }).click();
-  await c.getByText('Payment failed').waitFor({ timeout: 8000 });
-  await c.getByRole('button', { name: 'Try again' }).click();
-  await c.getByRole('button', { name: /Simulate success/ }).click();
-  await c.getByText('Payment successful').waitFor({ timeout: 8000 });
-  await c.getByRole('button', { name: 'Done' }).click();
-  await c.waitForURL(jobUrl);
-  await c.getByText('Receipt').waitFor();
+  ok(await c.getByRole('link', { name: /^Pay ₹/ }).count() === 0, 'no separate customer payment step');
   await c.getByRole('radio', { name: '4 star' }).first().click();
   await c.getByRole('button', { name: 'Submit review' }).click();
   await c.waitForTimeout(500);
@@ -367,7 +367,6 @@ await section('Full quick job: 2 workers, OTP lockout, extra time reject, pay fa
   await c.getByRole('button', { name: 'Submit review' }).click();
   await c.waitForTimeout(500);
   ok(await c.getByRole('button', { name: 'Submit review' }).count() === 0, 'both workers reviewed');
-  await w.getByText('Payment received').waitFor({ timeout: 8000 });
   await w.getByRole('radio', { name: '5 star' }).click();
   await w.getByRole('button', { name: 'Submit review' }).click();
   await w.waitForTimeout(500);
@@ -448,12 +447,12 @@ await section('Customer search filters, profile, daily booking, accept, full flo
   await c.getByRole('button', { name: 'Show OTP' }).click();
   await c.waitForTimeout(300);
   await w.getByLabel('Digit 1').fill(await otpOf(c));
+  await w.getByText('₹880').first().waitFor();
+  await w.getByRole('radio', { name: 'Cash received' }).click();
   await w.getByRole('button', { name: 'End Work' }).click();
-  await c.getByRole('link', { name: 'Pay ₹880' }).click();
-  // Paid to the partner in cash: they are credited what they collected and owe Kamvale the
-  // ₹80 service fee plus their ₹40 commission.
-  await c.getByRole('button', { name: 'Cash' }).click();
-  await c.getByRole('button', { name: 'I paid ₹880 in cash' }).click();
+  await w.getByText('Payment received: ₹880 in cash').waitFor({ timeout: 8000 });
+  // Recorded as paid to the partner in cash: they are credited what they collected and owe
+  // Kamvale the ₹80 service fee plus their ₹40 commission.
   await c.getByText('Payment successful').waitFor({ timeout: 8000 });
   const led = (await db(c)).wallet_ledger.slice(-2).map((l) => `${l.reason}:${l.amount}`).join(',');
   ok(led === 'direct_payment:880,platform_fee_due:-120', `cash ledger ${led}`);
@@ -468,9 +467,9 @@ await section('Direct booking expires after timeout', async () => {
   await c.getByText(/Waiting for Mahesh/).waitFor({ timeout: 8000 });
   await c.getByText(/5 minutes to respond/).waitFor();
   await c.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v3'));
+    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v4'));
     d.bookings.filter((b) => b.status === 'requested').forEach((b) => { b.expires_at = new Date(Date.now() - 1000).toISOString(); });
-    localStorage.setItem('kamvale.mockdb.v3', JSON.stringify(d));
+    localStorage.setItem('kamvale.mockdb.v4', JSON.stringify(d));
   });
   await c.reload();
   await c.getByText('The partner did not respond in time').waitFor({ timeout: 8000 });
@@ -525,6 +524,30 @@ await section('Cancellations: partner limit of 2, customer charged after 2 free'
   await p.close();
 });
 
+await section('Lunch reminder rings for customer and partner', async () => {
+  // Seeded: Rohit's full-day mason job is in progress with Suresh. Move lunch to 2 minutes from now.
+  const lunch = new Date(Date.now() + 2 * 60_000);
+  const hhmm = `${String(lunch.getHours()).padStart(2, '0')}:${String(lunch.getMinutes()).padStart(2, '0')}`;
+  const r = await page('rohit');
+  await loginAs(r, '9999900003'); // Rohit
+  // Edit from this tab and reload, so no other tab's in-memory copy overwrites the change.
+  await r.evaluate((t) => {
+    const d = JSON.parse(localStorage.getItem('kamvale.mockdb.v4'));
+    d.app_settings[0].lunch_time = t;
+    localStorage.setItem('kamvale.mockdb.v4', JSON.stringify(d));
+  }, hhmm);
+  await r.goto(B + '/c');
+  await r.getByText('Lunch time in 5 minutes').first().waitFor({ timeout: 10000 });
+  await r.getByRole('button', { name: 'OK, got it' }).click();
+  const s = await db(r);
+  const suresh = s.profiles.find((x) => x.full_name === 'Suresh Saini').id;
+  ok(s.notifications.some((n) => n.user_id === suresh && n.title === 'Lunch time in 5 minutes'), 'partner notified too');
+  await r.reload();
+  await r.waitForTimeout(1500);
+  ok(await r.getByRole('button', { name: 'OK, got it' }).count() === 0, 'reminder shown once');
+  await r.close();
+});
+
 await section('My bookings tabs, invoice, rebook prefill, notifications', async () => {
   await c.goto(B + '/c/bookings');
   await c.getByRole('tab', { name: 'Completed' }).click();
@@ -554,7 +577,7 @@ await section('Worker earnings, my work tabs, notifications', async () => {
   await w.getByRole('tab', { name: 'Completed' }).click();
   await w.getByText('Two worker test').waitFor();
   await w.goto(B + '/w/notifications');
-  await w.getByText('Payment received').first().waitFor();
+  await w.getByText('New quick job nearby').first().waitFor();
 });
 
 await section('Admin: dashboard, requests filter/search, job detail, refund, dispute', async () => {

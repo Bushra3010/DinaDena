@@ -122,6 +122,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
         <Field label="Charge after that ₹" htmlFor="f15"><Input id="f15" inputMode="numeric" value={s.cancellation_fee} onChange={(e) => setS({ ...s, cancellation_fee: num(e.target.value) })} /></Field>
       </div>
       <p className="text-xs text-muted">Set the charge to ₹0 to switch cancellation charges off.</p>
+      <Field label="Lunch reminder time (full-day jobs)" htmlFor="f16"><Input id="f16" type="time" value={(s.lunch_time ?? '13:00').slice(0, 5)} onChange={(e) => setS({ ...s, lunch_time: e.target.value || '13:00' })} /></Field>
       <Field label="Worker response time (minutes)" htmlFor="f7"><Input id="f7" inputMode="numeric" value={s.request_timeout_minutes} onChange={(e) => setS({ ...s, request_timeout_minutes: num(e.target.value) })} /></Field>
       <Field label="Search radius (km)" htmlFor="f8"><Input id="f8" inputMode="decimal" value={radius} onChange={(e) => {
         const v = e.target.value.replace(/[^\d.]/g, '').replace(/^(\d*\.\d?).*$/, '$1');
@@ -135,7 +136,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
           customer_fee_percent: s.customer_fee_percent, worker_commission_percent: s.worker_commission_percent,
           worker_cancel_limit: s.worker_cancel_limit, free_cancellations: s.free_cancellations,
           cancellation_fee: s.cancellation_fee, cancellation_window_days: s.cancellation_window_days,
-          request_timeout_minutes: s.request_timeout_minutes, search_radius_km: s.search_radius_km,
+          request_timeout_minutes: s.request_timeout_minutes, search_radius_km: s.search_radius_km, lunch_time: s.lunch_time,
         }).eq('id', 1);
         setBusy(false);
         setMsg(error ? error.message : 'Saved');

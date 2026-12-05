@@ -95,6 +95,7 @@ export function useSettings() {
     return (data as Settings | null) ?? {
       customer_fee_percent: 10, worker_commission_percent: 5, worker_cancel_limit: 2, free_cancellations: 2,
       cancellation_fee: 50, cancellation_window_days: 30, request_timeout_minutes: 5, search_radius_km: 2.5,
+      lunch_time: '13:00', reminder_minutes: 5,
     };
   }, []);
   return data;
